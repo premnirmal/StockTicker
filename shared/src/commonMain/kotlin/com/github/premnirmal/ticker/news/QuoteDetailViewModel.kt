@@ -3,7 +3,6 @@ package com.github.premnirmal.ticker.news
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.premnirmal.ticker.UserPreferences
-import com.github.premnirmal.ticker.components.AppClock
 import com.github.premnirmal.ticker.model.ChartData
 import com.github.premnirmal.ticker.model.FetchResult
 import com.github.premnirmal.ticker.model.HistoryProvider
@@ -148,11 +147,11 @@ class QuoteDetailViewModel constructor(
         }
     }
 
-    /** Omitting [range] chooses the initial range from the instrument's first-trade metadata. */
+    /** Omitting [range] uses the default initial range ([Range.ONE_DAY]). */
     fun fetchChartData(symbol: String, range: Range? = null): Job {
         fetchChartJob?.cancel()
         return viewModelScope.launch {
-            fetchChartDataInternal(symbol, range ?: Range.ONE_DAY, chooseInitialRange = range == null)
+            fetchChartDataInternal(symbol, range ?: Range.ONE_DAY)
         }.also {
             fetchChartJob = it
         }
@@ -160,8 +159,7 @@ class QuoteDetailViewModel constructor(
 
     private suspend fun fetchChartDataInternal(
         symbol: String,
-        selectedRange: Range,
-        chooseInitialRange: Boolean = false
+        selectedRange: Range
     ) {
         range.value = selectedRange
         // Release the previous (potentially large) dataset immediately so it can be GC'd while the
@@ -171,12 +169,6 @@ class QuoteDetailViewModel constructor(
         _dataFetchError.value = null
         val result = historyProvider.fetchDataByRange(symbol, selectedRange)
         if (result.wasSuccessful) {
-            val firstTradeDate = result.data.firstTradeDate
-            val monthAgo = AppClock.AppClockImpl.now().epochSeconds - Range.ONE_MONTH.durationDays * 86_400L
-            if (chooseInitialRange && firstTradeDate != null && firstTradeDate > 0 && firstTradeDate < monthAgo) {
-                fetchChartDataInternal(symbol, Range.ONE_MONTH)
-                return
-            }
             _data.value = result.data
         } else {
             _dataFetchError.emit(result.error)

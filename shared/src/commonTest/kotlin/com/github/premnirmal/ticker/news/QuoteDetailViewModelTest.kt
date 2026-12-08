@@ -114,7 +114,7 @@ class QuoteDetailViewModelTest {
     }
 
     @Test
-    fun initialChart_usesMonthForInstrumentsOlderThanMonth() = runTest {
+    fun initialChart_usesDayForInstrumentsOlderThanMonth() = runTest {
         val firstTradeDate = AppClock.AppClockImpl.now().epochSeconds - 31 * 86_400L
         val requests = mutableListOf<String>()
         val engine = MockEngine {
@@ -125,8 +125,8 @@ class QuoteDetailViewModelTest {
 
         viewModel.fetchChartData("AAPL").join()
 
-        assertEquals(Range.ONE_MONTH, viewModel.range.value)
-        assertEquals(listOf("1d", "1mo"), requests)
+        assertEquals(Range.ONE_DAY, viewModel.range.value)
+        assertEquals(listOf("1d"), requests)
         assertEquals(firstTradeDate, viewModel.data.value?.firstTradeDate)
     }
 
@@ -149,7 +149,7 @@ class QuoteDetailViewModelTest {
     }
 
     @Test
-    fun refresh_preservesManuallySelectedDayForOlderInstrument() = runTest {
+    fun refresh_preservesManuallySelectedRangeForOlderInstrument() = runTest {
         val quote = Quote("AAPL")
         val firstTradeDate = AppClock.AppClockImpl.now().epochSeconds - 365 * 86_400L
         val requests = mutableListOf<String>()
@@ -164,14 +164,14 @@ class QuoteDetailViewModelTest {
         )
         viewModel.fetchAll(quote, chooseInitialRange = true)
         viewModel.isRefreshing.first { !it }
-        assertEquals(Range.ONE_MONTH, viewModel.range.value)
-        viewModel.fetchChartData("AAPL", Range.ONE_DAY).join()
+        assertEquals(Range.ONE_DAY, viewModel.range.value)
+        viewModel.fetchChartData("AAPL", Range.ONE_MONTH).join()
 
         viewModel.fetchAll(quote)
         viewModel.isRefreshing.first { !it }
 
-        assertEquals(Range.ONE_DAY, viewModel.range.value)
-        assertEquals(listOf("1d", "1mo", "1d", "1d"), requests)
+        assertEquals(Range.ONE_MONTH, viewModel.range.value)
+        assertEquals(listOf("1d", "1mo", "1mo"), requests)
     }
 
     @Test
