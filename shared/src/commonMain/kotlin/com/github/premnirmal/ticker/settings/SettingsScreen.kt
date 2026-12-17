@@ -71,6 +71,8 @@ fun SettingsScreen(
     autoSortSubtitle: String,
     roundTwoDpTitle: String,
     roundTwoDpSubtitle: String,
+    adjustForDistributionsTitle: String,
+    adjustForDistributionsSubtitle: String,
     notificationAlertsTitle: String,
     notificationAlertsSubtitle: String,
     shareTitle: String,
@@ -101,6 +103,7 @@ fun SettingsScreen(
     onUpdateDaysSelected: (Set<Int>) -> Unit,
     onAutoSortChanged: (Boolean) -> Unit,
     onRoundToTwoDpChanged: (Boolean) -> Unit,
+    onAdjustForDistributionsChanged: (Boolean) -> Unit,
     onNotificationAlertsChanged: (Boolean) -> Unit,
     onSharePortfolio: () -> Unit,
     onImportPortfolio: () -> Unit,
@@ -166,6 +169,8 @@ fun SettingsScreen(
                 autoSortSubtitle = autoSortSubtitle,
                 roundTwoDpTitle = roundTwoDpTitle,
                 roundTwoDpSubtitle = roundTwoDpSubtitle,
+                adjustForDistributionsTitle = adjustForDistributionsTitle,
+                adjustForDistributionsSubtitle = adjustForDistributionsSubtitle,
                 notificationAlertsTitle = notificationAlertsTitle,
                 notificationAlertsSubtitle = notificationAlertsSubtitle,
                 shareTitle = shareTitle,
@@ -194,6 +199,7 @@ fun SettingsScreen(
                 onUpdateDaysSelected = onUpdateDaysSelected,
                 onAutoSortChanged = onAutoSortChanged,
                 onRoundToTwoDpChanged = onRoundToTwoDpChanged,
+                onAdjustForDistributionsChanged = onAdjustForDistributionsChanged,
                 onNotificationAlertsChanged = onNotificationAlertsChanged,
                 onSharePortfolio = onSharePortfolio,
                 onImportPortfolio = onImportPortfolio,
@@ -227,6 +233,8 @@ private fun LazyListScope.settingsItems(
     autoSortSubtitle: String,
     roundTwoDpTitle: String,
     roundTwoDpSubtitle: String,
+    adjustForDistributionsTitle: String,
+    adjustForDistributionsSubtitle: String,
     notificationAlertsTitle: String,
     notificationAlertsSubtitle: String,
     shareTitle: String,
@@ -255,6 +263,7 @@ private fun LazyListScope.settingsItems(
     onUpdateDaysSelected: (Set<Int>) -> Unit,
     onAutoSortChanged: (Boolean) -> Unit,
     onRoundToTwoDpChanged: (Boolean) -> Unit,
+    onAdjustForDistributionsChanged: (Boolean) -> Unit,
     onNotificationAlertsChanged: (Boolean) -> Unit,
     onSharePortfolio: () -> Unit,
     onImportPortfolio: () -> Unit,
@@ -358,6 +367,15 @@ private fun LazyListScope.settingsItems(
             subtitle = roundTwoDpSubtitle,
             checked = settingsData.roundToTwoDp,
             onCheckChanged = onRoundToTwoDpChanged,
+        )
+        divider()
+    }
+    item {
+        CheckboxPreference(
+            title = adjustForDistributionsTitle,
+            subtitle = adjustForDistributionsSubtitle,
+            checked = settingsData.adjustForDistributions,
+            onCheckChanged = onAdjustForDistributionsChanged,
         )
         divider()
     }

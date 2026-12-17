@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -66,10 +67,31 @@ class QuoteDetailViewModel constructor(
 
     private var fetchQuoteJob: Job? = null
     private var fetchChartJob: Job? = null
+
+    /**
+     * Quote re-fetch after the distribution setting changes. Kept apart from [fetchQuoteJob] so that it
+     * doesn't stop the real-time polling.
+     */
+    private var adjustmentRefreshJob: Job? = null
     private var quoteSummary: QuoteSummary? = null
+    private var currentSymbol: String? = null
     val range = MutableStateFlow<Range>(Range.ONE_DAY)
 
+    init {
+        viewModelScope.launch {
+            userPreferences.adjustForDistributionsFlow.drop(1).collect {
+                val symbol = currentSymbol ?: return@collect
+                fetchChartData(symbol, range.value)
+                adjustmentRefreshJob?.cancel()
+                adjustmentRefreshJob = viewModelScope.launch {
+                    fetchQuoteInternal(symbol, allowCache = false)
+                }
+            }
+        }
+    }
+
     fun loadQuote(ticker: String) = viewModelScope.launch {
+        currentSymbol = ticker
         quoteSummary = null
         if (stocksProvider.hasTicker(ticker)) {
             val stock = stocksProvider.getStock(ticker)
@@ -84,6 +106,7 @@ class QuoteDetailViewModel constructor(
     }
 
     fun fetchAll(quote: Quote, chooseInitialRange: Boolean = false) {
+        currentSymbol = quote.symbol
         _isRefreshing.value = true
         viewModelScope.launch {
             val chartFetch = fetchChartData(
@@ -98,6 +121,7 @@ class QuoteDetailViewModel constructor(
     }
 
     fun fetchQuote(ticker: String) {
+        currentSymbol = ticker
         _isRefreshing.value = true
         viewModelScope.launch {
             fetchQuoteInternal(ticker)
@@ -105,9 +129,12 @@ class QuoteDetailViewModel constructor(
         }
     }
 
-    private suspend fun fetchQuoteInternal(ticker: String) {
+    private suspend fun fetchQuoteInternal(ticker: String, allowCache: Boolean = true) {
         quoteSummary = null
-        val fetchStock = stocksProvider.fetchStock(ticker)
+        val adjusted = userPreferences.adjustForDistributions()
+        val fetchStock = stocksProvider.fetchStock(ticker, allowCache = allowCache)
+        // The setting changed mid-fetch, so this result may be outdated: leave it to adjustmentRefreshJob.
+        if (adjusted != userPreferences.adjustForDistributions()) return
         if (fetchStock.wasSuccessful) {
             _quote.emit(FetchResult.success(QuoteWithSummary(fetchStock.data, quoteSummary)))
         } else {
@@ -122,10 +149,13 @@ class QuoteDetailViewModel constructor(
         fetchQuoteJob = viewModelScope.launch(Dispatchers.Default) {
             do {
                 var isMarketOpen = false
+                val adjusted = userPreferences.adjustForDistributions()
                 val result = stocksProvider.fetchStock(symbol, allowCache = false)
                 if (result.wasSuccessful) {
                     isMarketOpen = result.data.isMarketOpen
-                    _quote.emit(FetchResult.success(QuoteWithSummary(result.data, quoteSummary)))
+                    if (adjusted == userPreferences.adjustForDistributions()) {
+                        _quote.emit(FetchResult.success(QuoteWithSummary(result.data, quoteSummary)))
+                    }
                 }
                 delay(REAL_TIME_INTERVAL_MS)
             } while (isActive && result.wasSuccessful && isMarketOpen)
@@ -149,6 +179,7 @@ class QuoteDetailViewModel constructor(
 
     /** Omitting [range] uses the default initial range ([Range.ONE_DAY]). */
     fun fetchChartData(symbol: String, range: Range? = null): Job {
+        currentSymbol = symbol
         fetchChartJob?.cancel()
         return viewModelScope.launch {
             fetchChartDataInternal(symbol, range ?: Range.ONE_DAY)
@@ -204,8 +235,10 @@ class QuoteDetailViewModel constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun reset() {
+        currentSymbol = null
         fetchQuoteJob?.cancel()
         fetchChartJob?.cancel()
+        adjustmentRefreshJob?.cancel()
         _newsData.value = emptyList()
         _data.value = null
         _quote.resetReplayCache()

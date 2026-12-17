@@ -1,5 +1,7 @@
 package com.github.premnirmal.ticker.network
 
+import com.github.premnirmal.ticker.UserPreferences
+import com.github.premnirmal.ticker.test.FakeUserPreferences
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -58,13 +60,19 @@ class StocksApiTest {
         crumbStore: CrumbStore = FakeCrumbStore(),
         initialLoadEngine: MockEngine = unusedEngine(),
         crumbEngine: MockEngine = unusedEngine(),
-        suggestionEngine: MockEngine = unusedEngine()
+        suggestionEngine: MockEngine = unusedEngine(),
+        userPreferences: UserPreferences = FakeUserPreferences(),
+        distributionAdjuster: DistributionAdjuster = DistributionAdjuster(
+            ChartApi("https://query1.finance.yahoo.com/v8/finance/", jsonClient(unusedEngine()))
+        ),
     ) = StocksApi(
         yahooFinanceInitialLoad = initialLoad(initialLoadEngine),
         yahooFinanceCrumb = crumbApi(crumbEngine),
         yahooFinance = yahooFinance(yahooEngine),
         crumbStore = crumbStore,
-        suggestionApi = suggestionApi(suggestionEngine)
+        suggestionApi = suggestionApi(suggestionEngine),
+        userPreferences = userPreferences,
+        distributionAdjuster = distributionAdjuster,
     )
 
     @Test
@@ -276,5 +284,130 @@ class StocksApiTest {
         // The 401 cleared the stale crumb and loadCrumb persisted the freshly fetched one.
         assertEquals("fresh-crumb", crumbStore.getCrumb())
         assertEquals(2, yahooCalls)
+    }
+
+    @Test
+    fun getStocksDoesNotCallChartApiWhenDistributionAdjustmentDisabled() = runTest {
+        var chartCalls = 0
+        val chartEngine = MockEngine {
+            chartCalls++
+            respond("{}", HttpStatusCode.OK, jsonHeaders)
+        }
+        val adjuster = DistributionAdjuster(
+            ChartApi("https://query1.finance.yahoo.com/v8/finance/", jsonClient(chartEngine))
+        )
+        val prefs = FakeUserPreferences().apply { setAdjustForDistributions(false) }
+        val yahooEngine = MockEngine { respond(quotesJson("AAPL"), HttpStatusCode.OK, jsonHeaders) }
+        val api = stocksApi(
+            yahooEngine = yahooEngine,
+            userPreferences = prefs,
+            distributionAdjuster = adjuster,
+        )
+
+        val result = api.getStocks(listOf("AAPL"))
+
+        assertTrue(result.wasSuccessful)
+        assertEquals(0, chartCalls)
+        assertEquals(0.1f, result.data.first().change)
+    }
+
+    @Test
+    fun getStocksOnlyRequestsChartsForInstrumentsThatCanPayDistributions() = runTest {
+        val types = mapOf(
+            "AAPL" to "EQUITY",
+            "VTI" to "ETF",
+            "FCNTX" to "MUTUALFUND",
+            "BTC-USD" to "CRYPTOCURRENCY",
+            "EURUSD=X" to "CURRENCY",
+            "ES=F" to "FUTURE",
+            "^GSPC" to "INDEX",
+        )
+        val results = types.entries.joinToString(",") { (symbol, type) ->
+            """{"region":"US","quoteType":"$type","symbol":"$symbol",""" +
+                """"regularMarketPrice":1.0,"regularMarketChange":0.1,""" +
+                """"regularMarketChangePercent":0.5}"""
+        }
+        val yahooEngine = MockEngine {
+            respond("""{"quoteResponse":{"result":[$results]}}""", HttpStatusCode.OK, jsonHeaders)
+        }
+        val chartSymbols = mutableSetOf<String>()
+        val chartEngine = MockEngine { request ->
+            chartSymbols += request.url.segments.last()
+            respondError(HttpStatusCode.NotFound)
+        }
+        val api = stocksApi(
+            yahooEngine = yahooEngine,
+            userPreferences = FakeUserPreferences().apply { setAdjustForDistributions(true) },
+            distributionAdjuster = DistributionAdjuster(
+                ChartApi("https://query1.finance.yahoo.com/v8/finance/", jsonClient(chartEngine))
+            ),
+        )
+
+        val result = api.getStocks(types.keys.toList())
+
+        assertEquals(types.keys.toList(), result.data.map { it.symbol })
+        assertEquals(setOf("AAPL", "VTI", "FCNTX"), chartSymbols)
+    }
+
+    @Test
+    fun getStocksAdjustsUnadjustedExDivQuoteAndPreservesAlreadyAdjustedQuoteWhenEnabled() = runTest {
+        val t1 = 1_797_345_000L
+        val t2 = 1_797_431_400L
+        val yahooJson = """
+            {"quoteResponse":{"result":[
+              {"region":"US","quoteType":"ETF","symbol":"VTI",
+               "regularMarketPrice":99.0,"regularMarketPreviousClose":100.0,
+               "regularMarketChange":-1.0,"regularMarketChangePercent":-1.0,"regularMarketTime":$t2},
+              {"region":"US","quoteType":"EQUITY","symbol":"DIS",
+               "regularMarketPrice":126.24,"regularMarketPreviousClose":128.72,
+               "regularMarketChange":-2.48,"regularMarketChangePercent":-1.92667,"regularMarketTime":$t2}
+            ]}}
+        """.trimIndent()
+        val chartEngine = MockEngine { request ->
+            val path = request.url.encodedPath
+            val body = if (path.endsWith("VTI")) {
+                """
+                {"chart":{"result":[{
+                  "meta":{"currency":"USD","symbol":"VTI","regularMarketPrice":99.0,"chartPreviousClose":100.0},
+                  "timestamp":[$t1,$t2],
+                  "indicators":{"quote":[{"open":[100.0,99.0],"high":[100.0,99.0],"low":[100.0,99.0],"close":[100.0,99.0]}],
+                                "adjclose":[{"adjclose":[98.0,99.0]}]},
+                  "events":{"dividends":{"$t2":{"amount":2.0,"date":$t2}}}
+                }],"error":null}}
+                """.trimIndent()
+            } else {
+                """
+                {"chart":{"result":[{
+                  "meta":{"currency":"USD","symbol":"DIS","regularMarketPrice":126.24,"chartPreviousClose":129.72},
+                  "timestamp":[$t1,$t2],
+                  "indicators":{"quote":[{"open":[129.72,126.24],"high":[129.72,126.24],"low":[129.72,126.24],"close":[129.72,126.24]}],
+                                "adjclose":[{"adjclose":[128.72,126.24]}]},
+                  "events":{"dividends":{"$t2":{"amount":1.0,"date":$t2}}}
+                }],"error":null}}
+                """.trimIndent()
+            }
+            respond(body, HttpStatusCode.OK, jsonHeaders)
+        }
+        val adjuster = DistributionAdjuster(
+            ChartApi("https://query1.finance.yahoo.com/v8/finance/", jsonClient(chartEngine))
+        )
+        val prefs = FakeUserPreferences().apply { setAdjustForDistributions(true) }
+        val api = stocksApi(
+            yahooEngine = MockEngine { respond(yahooJson, HttpStatusCode.OK, jsonHeaders) },
+            userPreferences = prefs,
+            distributionAdjuster = adjuster,
+        )
+
+        val result = api.getStocks(listOf("VTI", "DIS"))
+
+        assertTrue(result.wasSuccessful)
+        val vti = result.data[0]
+        assertEquals(98.0f, vti.previousClose, 0.01f)
+        assertEquals(1.0f, vti.change, 0.01f)
+        assertEquals((1.0f / 98.0f) * 100f, vti.changeInPercent, 0.05f)
+
+        val dis = result.data[1]
+        assertEquals(128.72f, dis.previousClose, 0.01f)
+        assertEquals(-2.48f, dis.change, 0.01f)
     }
 }

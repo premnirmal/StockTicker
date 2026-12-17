@@ -35,6 +35,8 @@ data class YahooQuoteNet(
     val changePercent: Float?,
     @SerialName("regularMarketPrice")
     val lastTradePrice: Float?,
+    @SerialName("regularMarketTime")
+    val regularMarketTime: Long? = null,
     @SerialName("regularMarketDayHigh")
     val regularMarketDayHigh: Float?,
     @SerialName("regularMarketDayLow")

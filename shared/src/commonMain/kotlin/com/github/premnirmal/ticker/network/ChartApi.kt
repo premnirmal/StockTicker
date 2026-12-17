@@ -28,7 +28,8 @@ class ChartApi(
     suspend fun fetchChartData(
         symbol: String,
         interval: String,
-        range: String
+        range: String,
+        events: String? = null
     ): HistoricalDataResult =
         httpClient.get(baseUrl.trimEnd('/')) {
             // appendPathSegments percent-encodes the symbol (e.g. "^GSPC"), matching Retrofit's
@@ -36,5 +37,8 @@ class ChartApi(
             url { appendPathSegments("chart", symbol) }
             parameter("interval", interval)
             parameter("range", range)
+            if (events != null) {
+                parameter("events", events)
+            }
         }.body()
 }

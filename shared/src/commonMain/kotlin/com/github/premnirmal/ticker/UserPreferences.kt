@@ -74,6 +74,23 @@ interface UserPreferences {
   /** Whether auto-sort is enabled, as an observable flow. */
   val autoSortFlow: StateFlow<Boolean>
 
+  /**
+   * Whether charts and daily change values are adjusted for distributions (dividends, capital gains).
+   *
+   * Quotes are adjusted as they are fetched, and the adjusted previous close, change and change percent
+   * are what gets stored. Everything that reads a quote's daily change therefore follows this setting:
+   * the watchlist, widgets, sorting by change, and the change-based notifications. The raw values are
+   * not kept, so after the setting changes (either way) stored quotes keep their old values until the
+   * next successful fetch.
+   */
+  fun adjustForDistributions(): Boolean
+
+  /** Sets whether charts and daily change values are adjusted for distributions. */
+  fun setAdjustForDistributions(adjust: Boolean)
+
+  /** Whether distribution adjustment is enabled, as an observable flow. */
+  val adjustForDistributionsFlow: StateFlow<Boolean>
+
   /** The selected theme preference (0 = light, 1 = dark, 2 = follow system). */
   var themePref: Int
 

@@ -12,12 +12,31 @@ data class HistoricalDataResult(
 data class Result(
     @SerialName("meta") val meta: Meta,
     @SerialName("timestamp") val timestamp: List<Long>?,
-    @SerialName("indicators") val indicators: Indicators?
+    @SerialName("indicators") val indicators: Indicators?,
+    @SerialName("events") val events: ChartEvents? = null
 )
 
 @Serializable
 data class Indicators(
     @SerialName("quote") val quote: List<DataQuote>?,
+    @SerialName("adjclose") val adjclose: List<AdjClose>? = null
+)
+
+@Serializable
+data class AdjClose(
+    @SerialName("adjclose") val adjclose: List<Double?>? = null
+)
+
+@Serializable
+data class ChartEvents(
+    @SerialName("dividends") val dividends: Map<String, DistributionEvent>? = null,
+    @SerialName("capitalGains") val capitalGains: Map<String, DistributionEvent>? = null
+)
+
+@Serializable
+data class DistributionEvent(
+    @SerialName("amount") val amount: Double? = null,
+    @SerialName("date") val date: Long? = null
 )
 
 @Serializable

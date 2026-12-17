@@ -55,6 +55,13 @@ class FakeUserPreferences : UserPreferences {
         _autoSort.value = autoSort
     }
 
+    private val _adjustForDistributions = MutableStateFlow(false)
+    override val adjustForDistributionsFlow: StateFlow<Boolean> = _adjustForDistributions
+    override fun adjustForDistributions(): Boolean = _adjustForDistributions.value
+    override fun setAdjustForDistributions(adjust: Boolean) {
+        _adjustForDistributions.value = adjust
+    }
+
     private val _themePref = MutableStateFlow(UserPreferences.FOLLOW_SYSTEM_THEME)
     override var themePref: Int
         get() = _themePref.value

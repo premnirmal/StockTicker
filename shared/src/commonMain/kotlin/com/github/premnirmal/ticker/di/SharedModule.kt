@@ -2,6 +2,7 @@ package com.github.premnirmal.ticker.di
 
 import com.github.premnirmal.ticker.model.HistoryProvider
 import com.github.premnirmal.ticker.network.CommitsProvider
+import com.github.premnirmal.ticker.network.DistributionAdjuster
 import com.github.premnirmal.ticker.network.NewsProvider
 import com.github.premnirmal.ticker.network.StocksApi
 import com.github.premnirmal.ticker.network.SuggestionsProvider
@@ -18,13 +19,16 @@ import org.koin.dsl.module
  */
 val sharedModule = module {
     single { CommitsProvider() }
+    single { DistributionAdjuster(chartApi = get(), clock = get()) }
     single {
         StocksApi(
             yahooFinanceInitialLoad = get(),
             yahooFinanceCrumb = get(),
             yahooFinance = get(),
             crumbStore = get(),
-            suggestionApi = get()
+            suggestionApi = get(),
+            userPreferences = get(),
+            distributionAdjuster = get()
         )
     }
     single {
@@ -37,7 +41,13 @@ val sharedModule = module {
             stocksApi = get()
         )
     }
-    single { HistoryProvider(chartApi = get()) }
+    single {
+        HistoryProvider(
+            chartApi = get(),
+            userPreferences = get(),
+            distributionAdjuster = get()
+        )
+    }
     single { SuggestionsProvider(stocksApi = get()) }
     single { PortfolioSerializer(json = get()) }
 }

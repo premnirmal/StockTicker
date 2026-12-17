@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.github.premnirmal.ticker.UserPreferences
 import com.github.premnirmal.ticker.model.IStocksProvider
 import com.github.premnirmal.ticker.navigation.HomeRoute
@@ -16,6 +17,7 @@ import com.github.premnirmal.ticker.settings.SettingsData
 import com.github.premnirmal.tickerwidget.ui.theme.alegreyaFontFamily
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import platform.Foundation.NSBundle
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970
@@ -94,6 +96,7 @@ class IosSettingsViewModel(
         endTime = prefs.endTime(),
         autoSort = prefs.autoSort(),
         roundToTwoDp = prefs.roundToTwoDecimalPlaces(),
+        adjustForDistributions = prefs.adjustForDistributions(),
     )
 
     private fun refresh() {
@@ -130,6 +133,14 @@ class IosSettingsViewModel(
     fun setRoundToTwoDp(round: Boolean) {
         prefs.setRoundToTwoDecimalPlaces(round)
         refresh()
+    }
+
+    fun setAdjustForDistributions(adjust: Boolean) {
+        prefs.setAdjustForDistributions(adjust)
+        refresh()
+        viewModelScope.launch {
+            stocksProvider.fetch(allowScheduling = false)
+        }
     }
 
     fun setNotificationAlerts(receive: Boolean) {
@@ -188,6 +199,8 @@ fun SettingsScreen(
         autoSortSubtitle = "Sort by change",
         roundTwoDpTitle = "Round to two decimal places",
         roundTwoDpSubtitle = "Round displayed values",
+        adjustForDistributionsTitle = "Adjust for distributions",
+        adjustForDistributionsSubtitle = "Adjust charts and daily change for dividends and capital gains",
         notificationAlertsTitle = "Notification alerts",
         notificationAlertsSubtitle = "Receive price-alert notifications",
         shareTitle = "Share",
@@ -216,6 +229,7 @@ fun SettingsScreen(
         onUpdateDaysSelected = { viewModel.setUpdateDaysPref(it) },
         onAutoSortChanged = { viewModel.setAutoSort(it) },
         onRoundToTwoDpChanged = { viewModel.setRoundToTwoDp(it) },
+        onAdjustForDistributionsChanged = { viewModel.setAdjustForDistributions(it) },
         onNotificationAlertsChanged = { viewModel.setNotificationAlerts(it) },
         onSharePortfolio = { SettingsKoin.portfolioExchange.share() },
         onImportPortfolio = { SettingsKoin.portfolioExchange.import() },
