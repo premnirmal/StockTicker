@@ -236,4 +236,39 @@ class QuoteDetailViewModelTest {
         assertEquals(null, viewModel.data.value)
         assertTrue(viewModel.newsData.value.isEmpty())
     }
+
+    @Test
+    fun togglingAdjustForDistributions_refetchesChartDataForActiveSymbol() = runTest {
+        val prefs = FakeUserPreferences()
+        val rangesRequested = mutableListOf<String>()
+        val eventsRequested = mutableListOf<String?>()
+        val chartEngine = MockEngine { request ->
+            rangesRequested += requireNotNull(request.url.parameters["range"])
+            eventsRequested += request.url.parameters["events"]
+            respond(chartJson(), HttpStatusCode.OK, TestProviders.jsonHeaders)
+        }
+        val quote = Quote(symbol = "AAPL")
+        val viewModel = QuoteDetailViewModel(
+            stocksProvider = FakeStocksProvider(listOf(quote)),
+            newsProvider = TestProviders.newsProvider(),
+            historyProvider = com.github.premnirmal.ticker.model.HistoryProvider(
+                chartApi = com.github.premnirmal.ticker.network.ChartApi(
+                    baseUrl = "https://query1.finance.yahoo.com/v8/finance/",
+                    httpClient = TestProviders.jsonClient(chartEngine),
+                ),
+                userPreferences = prefs,
+            ),
+            userPreferences = prefs,
+        )
+
+        viewModel.fetchChartData("AAPL", Range.ONE_MONTH).join()
+        assertEquals(listOf("1mo"), rangesRequested)
+        assertEquals(listOf<String?>(null), eventsRequested)
+
+        prefs.setAdjustForDistributions(true)
+        viewModel.data.first { it != null && rangesRequested.size == 2 }
+
+        assertEquals(listOf("1mo", "1mo"), rangesRequested)
+        assertEquals(listOf(null, "div,capitalGains"), eventsRequested)
+    }
 }

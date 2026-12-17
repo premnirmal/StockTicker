@@ -25,6 +25,8 @@ class UserDefaultsPreferencesTest {
         assertEquals(15 * 60 * 1000L, preferences.updateIntervalMs)
         assertEquals(1, preferences.updateIntervalPref)
         assertTrue(preferences.roundToTwoDecimalPlaces())
+        assertFalse(preferences.adjustForDistributions())
+        assertFalse(preferences.adjustForDistributionsFlow.value)
         assertTrue(preferences.notificationAlerts())
         assertFalse(preferences.tutorialShown())
         assertEquals(SharedUserPreferences.FOLLOW_SYSTEM_THEME, preferences.themePref)
@@ -45,6 +47,9 @@ class UserDefaultsPreferencesTest {
     fun togglesRoundTrip() {
         preferences.setRoundToTwoDecimalPlaces(false)
         assertFalse(preferences.roundToTwoDecimalPlaces())
+        preferences.setAdjustForDistributions(true)
+        assertTrue(preferences.adjustForDistributions())
+        assertTrue(preferences.adjustForDistributionsFlow.value)
         preferences.setNotificationAlerts(false)
         assertFalse(preferences.notificationAlerts())
         preferences.setTutorialShown(true)

@@ -136,6 +136,8 @@ fun SettingsScreen(
         autoSortSubtitle = stringResource(id = R.string.auto_sort_desc),
         roundTwoDpTitle = stringResource(id = R.string.round_two_dp),
         roundTwoDpSubtitle = stringResource(id = R.string.round_two_dp_desc),
+        adjustForDistributionsTitle = stringResource(id = R.string.adjust_for_distributions),
+        adjustForDistributionsSubtitle = stringResource(id = R.string.adjust_for_distributions_desc),
         notificationAlertsTitle = stringResource(id = R.string.notification_alerts),
         notificationAlertsSubtitle = stringResource(id = R.string.notification_alerts_desc),
         shareTitle = stringResource(id = R.string.action_share),
@@ -164,6 +166,7 @@ fun SettingsScreen(
         onUpdateDaysSelected = { viewModel.setUpdateDaysPref(it) },
         onAutoSortChanged = { viewModel.setAutoSort(it) },
         onRoundToTwoDpChanged = { viewModel.setRoundToTwoDp(it) },
+        onAdjustForDistributionsChanged = { viewModel.setAdjustForDistributions(it) },
         onNotificationAlertsChanged = {
             viewModel.setReceiveNotificationAlerts(receive = it)
             if (!notificationPermissionState.status.isGranted) {

@@ -16,4 +16,5 @@ data class SettingsData(
     val endTime: Time,
     val autoSort: Boolean?,
     val roundToTwoDp: Boolean,
+    val adjustForDistributions: Boolean = false,
 )

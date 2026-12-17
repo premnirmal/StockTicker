@@ -55,6 +55,8 @@
   <string name="update_days_desc">Updates will occur on these days</string>
   <string name="round_two_dp">Round to 2 dp</string>
   <string name="round_two_dp_desc">Round the change and value to 2 decimal places</string>
+  <string name="adjust_for_distributions">Adjust for distributions</string>
+  <string name="adjust_for_distributions_desc">Adjust charts and daily change for dividends and capital gains</string>
   <string name="notification_alerts">Notification alerts</string>
   <string name="notification_alerts_desc">Receive notification alerts</string>
   <string name="notification_alerts_required_message">The app requires the notifications permission to receive notification alerts.</string>

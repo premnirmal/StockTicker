@@ -98,6 +98,20 @@ open class SharedUserPreferences(
         store.setBoolean(SETTING_AUTOSORT, autoSort)
     }
 
+    private val _adjustForDistributions = MutableStateFlow(
+        store.getBoolean(SETTING_ADJUST_FOR_DISTRIBUTIONS, false)
+    )
+
+    override val adjustForDistributionsFlow: StateFlow<Boolean>
+        get() = _adjustForDistributions
+
+    override fun adjustForDistributions(): Boolean = _adjustForDistributions.value
+
+    override fun setAdjustForDistributions(adjust: Boolean) {
+        _adjustForDistributions.value = adjust
+        store.setBoolean(SETTING_ADJUST_FOR_DISTRIBUTIONS, adjust)
+    }
+
     private val _themePref = MutableStateFlow(store.getInt(APP_THEME, FOLLOW_SYSTEM_THEME))
 
     override val themePrefFlow: Flow<Int> = _themePref
@@ -169,6 +183,7 @@ open class SharedUserPreferences(
         const val TUTORIAL_SHOWN = "TUTORIAL_SHOWN"
         const val APP_VERSION_CODE = "APP_VERSION_CODE"
         const val SETTING_ROUND_TWO_DP = "SETTING_ROUND_TWO_DP"
+        const val SETTING_ADJUST_FOR_DISTRIBUTIONS = "SETTING_ADJUST_FOR_DISTRIBUTIONS"
         const val SETTING_NOTIFICATION_ALERTS = "SETTING_NOTIFICATION_ALERTS"
         const val SETTING_AUTOSORT = "SETTING_AUTOSORT"
         const val APP_THEME = "APP_THEME"

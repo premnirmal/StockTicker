@@ -116,6 +116,17 @@ class SettingsViewModel constructor(
         }
     }
 
+    fun setAdjustForDistributions(adjust: Boolean) {
+        viewModelScope.launch {
+            appPreferences.setAdjustForDistributions(adjust)
+            _settings.emit(buildData(widgetDataProvider.dataForWidgetId(AppWidgetManager.INVALID_APPWIDGET_ID)))
+            val result = stocksProvider.fetch(allowScheduling = false)
+            if (!result.wasSuccessful) {
+                broadcastUpdateWidget()
+            }
+        }
+    }
+
     fun setReceiveNotificationAlerts(receive: Boolean, initializeHandler: Boolean = false) {
         viewModelScope.launch {
             appPreferences.setNotificationAlerts(receive)
@@ -185,7 +196,8 @@ class SettingsViewModel constructor(
             startTime = appPreferences.startTime(),
             endTime = appPreferences.endTime(),
             autoSort = if (!widgetDataProvider.hasWidget()) widgetData.autoSortEnabled() else null,
-            roundToTwoDp = appPreferences.roundToTwoDecimalPlaces()
+            roundToTwoDp = appPreferences.roundToTwoDecimalPlaces(),
+            adjustForDistributions = appPreferences.adjustForDistributions(),
         )
     }
 

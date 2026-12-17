@@ -1,5 +1,6 @@
 package com.github.premnirmal.ticker.network
 
+import com.github.premnirmal.ticker.UserPreferences
 import com.github.premnirmal.ticker.components.AppLogger
 import com.github.premnirmal.ticker.components.ioDispatcher
 import com.github.premnirmal.ticker.model.FetchException
@@ -24,7 +25,9 @@ class StocksApi(
     private val yahooFinanceCrumb: YahooCrumbApi,
     private val yahooFinance: YahooFinanceApi,
     private val crumbStore: CrumbStore,
-    private val suggestionApi: SuggestionApi
+    private val suggestionApi: SuggestionApi,
+    private val userPreferences: UserPreferences? = null,
+    private val distributionAdjuster: DistributionAdjuster? = null,
 ) {
 
     val csrfTokenMatchPattern by lazy {
@@ -101,6 +104,10 @@ class StocksApi(
                 val quoteNets = getStocksYahoo(tickerList)
                     ?: return@withContext FetchResult.failure(FetchException("Failed to fetch"))
                 val quotes = quoteNets.toQuoteMap().toOrderedList(tickerList)
+                if (userPreferences?.adjustForDistributions() == true && distributionAdjuster != null) {
+                    val regularMarketTimes = quoteNets.associate { it.symbol to it.regularMarketTime }
+                    distributionAdjuster.adjustQuotes(quotes, regularMarketTimes)
+                }
                 return@withContext FetchResult.success(quotes)
             } catch (ex: Exception) {
                 AppLogger.e(ex, "$TAG getStocks failed")
@@ -113,7 +120,15 @@ class StocksApi(
             try {
                 val quoteNets = getStocksYahoo(listOf(ticker))
                     ?: return@withContext FetchResult.failure(FetchException("Failed to fetch $ticker"))
-                return@withContext FetchResult.success(quoteNets.first().toQuote())
+                val firstQuoteNet = quoteNets.first()
+                val quote = firstQuoteNet.toQuote()
+                if (userPreferences?.adjustForDistributions() == true && distributionAdjuster != null) {
+                    distributionAdjuster.adjustQuotes(
+                        quotes = listOf(quote),
+                        regularMarketTimes = mapOf(quote.symbol to firstQuoteNet.regularMarketTime),
+                    )
+                }
+                return@withContext FetchResult.success(quote)
             } catch (ex: Exception) {
                 AppLogger.e(ex)
                 return@withContext FetchResult.failure(FetchException("Failed to fetch $ticker", ex))

@@ -1,7 +1,9 @@
 package com.github.premnirmal.ticker.model
 
 import com.github.premnirmal.ticker.network.ChartApi
+import com.github.premnirmal.ticker.network.DistributionAdjuster
 import com.github.premnirmal.ticker.network.installDefaults
+import com.github.premnirmal.ticker.test.FakeUserPreferences
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -14,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class HistoryProviderTest {
@@ -50,10 +53,17 @@ class HistoryProviderTest {
         }],"error":null}}
         """.trimIndent()
 
-    private fun historyProvider(engine: MockEngine): HistoryProvider {
+    private fun historyProvider(
+        engine: MockEngine,
+        prefs: FakeUserPreferences? = null,
+        includeAdjuster: Boolean = false,
+    ): HistoryProvider {
         val client = HttpClient(engine) { installDefaults() }
+        val chartApi = ChartApi(baseUrl = "https://query1.finance.yahoo.com/v8/finance/", httpClient = client)
         return HistoryProvider(
-            chartApi = ChartApi(baseUrl = "https://query1.finance.yahoo.com/v8/finance/", httpClient = client)
+            chartApi = chartApi,
+            userPreferences = prefs,
+            distributionAdjuster = if (includeAdjuster) DistributionAdjuster(chartApi) else null,
         )
     }
 
@@ -91,5 +101,171 @@ class HistoryProviderTest {
         val result = provider.fetchDataByRange("AAPL", Range.ONE_DAY)
 
         assertFalse(result.wasSuccessful)
+    }
+
+    @Test
+    fun fetchDataByRange_settingOffIgnoresAdjCloseAndOmitsEventsParam() = runTest {
+        var eventsParam: String? = "unexpected"
+        val json = """
+            {"chart":{"result":[{
+              "meta":{"currency":"USD","symbol":"AAPL","regularMarketPrice":98.0,"chartPreviousClose":100.0},
+              "timestamp":[1797345000,1797431400],
+              "indicators":{
+                "quote":[{"open":[100.0,98.0],"high":[101.0,99.0],"low":[99.0,97.0],"close":[100.0,98.0]}],
+                "adjclose":[{"adjclose":[98.0,98.0]}]
+              }
+            }],"error":null}}
+        """.trimIndent()
+        val engine = MockEngine { request ->
+            eventsParam = request.url.parameters["events"]
+            respond(json, HttpStatusCode.OK, jsonHeaders)
+        }
+        val prefs = FakeUserPreferences().apply { setAdjustForDistributions(false) }
+        val result = historyProvider(engine, prefs, includeAdjuster = true)
+            .fetchDataByRange("AAPL", Range.ONE_MONTH)
+
+        assertTrue(result.wasSuccessful)
+        assertNull(eventsParam)
+        assertEquals(100.0f, result.data.chartPreviousClose)
+        assertEquals(listOf(100.0f, 98.0f), result.data.dataPoints.map { it.closeVal })
+    }
+
+    @Test
+    fun fetchDataByRange_settingOnAdjustsMultiDayChartWithAdjCloseAndScalesOhlc() = runTest {
+        var eventsParam: String? = null
+        val t1 = 1_797_345_000L
+        val t2 = 1_797_431_400L
+        val json = """
+            {"chart":{"result":[{
+              "meta":{"currency":"USD","symbol":"VTI","regularMarketPrice":98.0,"chartPreviousClose":100.0},
+              "timestamp":[$t1,$t2],
+              "indicators":{
+                "quote":[{"open":[100.0,98.0],"high":[102.0,99.0],"low":[99.0,97.0],"close":[100.0,98.0]}],
+                "adjclose":[{"adjclose":[98.0,98.0]}]
+              },
+              "events":{"dividends":{"$t2":{"amount":2.0,"date":$t2}}}
+            }],"error":null}}
+        """.trimIndent()
+        val engine = MockEngine { request ->
+            eventsParam = request.url.parameters["events"]
+            respond(json, HttpStatusCode.OK, jsonHeaders)
+        }
+        val prefs = FakeUserPreferences().apply { setAdjustForDistributions(true) }
+        val result = historyProvider(engine, prefs, includeAdjuster = true)
+            .fetchDataByRange("VTI", Range.ONE_MONTH)
+
+        assertTrue(result.wasSuccessful)
+        assertEquals(DistributionAdjuster.DISTRIBUTION_EVENTS, eventsParam)
+        val data = result.data
+        assertEquals(98.0f, data.chartPreviousClose, 0.01f)
+        assertEquals(0.0f, data.change, 0.01f)
+        assertEquals(listOf(98.0f, 98.0f), data.dataPoints.map { it.closeVal })
+        assertEquals(102.0f * 0.98f, data.dataPoints.first().shadowH, 0.01f)
+        assertEquals(99.0f * 0.98f, data.dataPoints.first().shadowL, 0.01f)
+        assertEquals(100.0f * 0.98f, data.dataPoints.first().openVal, 0.01f)
+    }
+
+    @Test
+    fun fetchDataByRange_settingOnAdjustsFirstBarDistributionInChartPreviousClose() = runTest {
+        val t1 = 1_797_345_000L
+        val t2 = 1_797_431_400L
+        val json = """
+            {"chart":{"result":[{
+              "meta":{"currency":"USD","symbol":"VTI","regularMarketPrice":98.0,"chartPreviousClose":100.0},
+              "timestamp":[$t1,$t2],
+              "indicators":{
+                "quote":[{"open":[98.0,98.0],"high":[99.0,99.0],"low":[97.0,97.0],"close":[98.0,98.0]}],
+                "adjclose":[{"adjclose":[98.0,98.0]}]
+              },
+              "events":{"dividends":{"$t1":{"amount":2.0,"date":$t1}}}
+            }],"error":null}}
+        """.trimIndent()
+        val engine = MockEngine { respond(json, HttpStatusCode.OK, jsonHeaders) }
+        val prefs = FakeUserPreferences().apply { setAdjustForDistributions(true) }
+        val result = historyProvider(engine, prefs, includeAdjuster = true)
+            .fetchDataByRange("VTI", Range.ONE_MONTH)
+
+        assertTrue(result.wasSuccessful)
+        assertEquals(98.0f, result.data.chartPreviousClose, 0.01f)
+        assertEquals(0.0f, result.data.change, 0.01f)
+    }
+
+    @Test
+    fun fetchDataByRange_settingOnFallsBackToEventsWhenAdjCloseMissing() = runTest {
+        val t1 = 1_797_345_000L
+        val t2 = 1_797_431_400L
+        val json = """
+            {"chart":{"result":[{
+              "meta":{"currency":"USD","symbol":"FUND","regularMarketPrice":98.0,"chartPreviousClose":100.0},
+              "timestamp":[$t1,$t2],
+              "indicators":{
+                "quote":[{"open":[100.0,98.0],"high":[100.0,98.0],"low":[100.0,98.0],"close":[100.0,98.0]}]
+              },
+              "events":{"capitalGains":{"$t2":{"amount":2.0,"date":$t2}}}
+            }],"error":null}}
+        """.trimIndent()
+        val engine = MockEngine { respond(json, HttpStatusCode.OK, jsonHeaders) }
+        val prefs = FakeUserPreferences().apply { setAdjustForDistributions(true) }
+        val result = historyProvider(engine, prefs, includeAdjuster = true)
+            .fetchDataByRange("FUND", Range.ONE_MONTH)
+
+        assertTrue(result.wasSuccessful)
+        assertEquals(98.0f, result.data.chartPreviousClose, 0.01f)
+        assertEquals(listOf(98.0f, 98.0f), result.data.dataPoints.map { it.closeVal })
+    }
+
+    @Test
+    fun fetchDataByRange_settingOnOneDayAdjustsUnadjustedAndAvoidsDoubleAdjusting() = runTest {
+        val t1 = 1_797_345_000L
+        val t2 = 1_797_431_400L
+        val dailyRefJson = """
+            {"chart":{"result":[{
+              "meta":{"currency":"USD","symbol":"ETF","regularMarketPrice":99.0,"chartPreviousClose":100.0},
+              "timestamp":[$t1,$t2],
+              "indicators":{
+                "quote":[{"open":[100.0,99.0],"high":[100.0,99.0],"low":[100.0,99.0],"close":[100.0,99.0]}],
+                "adjclose":[{"adjclose":[98.0,99.0]}]
+              },
+              "events":{"dividends":{"$t2":{"amount":2.0,"date":$t2}}}
+            }],"error":null}}
+        """.trimIndent()
+        val oneDayUnadjusted = """
+            {"chart":{"result":[{
+              "meta":{"currency":"USD","symbol":"ETF","regularMarketPrice":99.0,"chartPreviousClose":100.0,"regularMarketTime":$t2},
+              "timestamp":[$t2],
+              "indicators":{"quote":[{"open":[98.5],"high":[99.5],"low":[98.0],"close":[99.0]}]}
+            }],"error":null}}
+        """.trimIndent()
+        val oneDayAlreadyAdjusted = """
+            {"chart":{"result":[{
+              "meta":{"currency":"USD","symbol":"ETF2","regularMarketPrice":99.0,"chartPreviousClose":98.0,"regularMarketTime":$t2},
+              "timestamp":[$t2],
+              "indicators":{"quote":[{"open":[98.5],"high":[99.5],"low":[98.0],"close":[99.0]}]}
+            }],"error":null}}
+        """.trimIndent()
+
+        var useAlreadyAdjusted = false
+        val engine = MockEngine { request ->
+            val range = request.url.parameters["range"]
+            val body = when {
+                range == "5d" -> dailyRefJson
+                useAlreadyAdjusted -> oneDayAlreadyAdjusted
+                else -> oneDayUnadjusted
+            }
+            respond(body, HttpStatusCode.OK, jsonHeaders)
+        }
+        val prefs = FakeUserPreferences().apply { setAdjustForDistributions(true) }
+        val provider = historyProvider(engine, prefs, includeAdjuster = true)
+
+        val unadjustedResult = provider.fetchDataByRange("ETF", Range.ONE_DAY)
+        assertTrue(unadjustedResult.wasSuccessful)
+        assertEquals(98.0f, unadjustedResult.data.chartPreviousClose, 0.01f)
+        assertEquals(1.0f, unadjustedResult.data.change, 0.01f)
+
+        useAlreadyAdjusted = true
+        val adjustedResult = provider.fetchDataByRange("ETF2", Range.ONE_DAY)
+        assertTrue(adjustedResult.wasSuccessful)
+        assertEquals(98.0f, adjustedResult.data.chartPreviousClose, 0.01f)
+        assertEquals(1.0f, adjustedResult.data.change, 0.01f)
     }
 }

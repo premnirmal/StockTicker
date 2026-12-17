@@ -74,6 +74,15 @@ interface UserPreferences {
   /** Whether auto-sort is enabled, as an observable flow. */
   val autoSortFlow: StateFlow<Boolean>
 
+  /** Whether charts and daily change values are adjusted for distributions (dividends, capital gains). */
+  fun adjustForDistributions(): Boolean
+
+  /** Sets whether charts and daily change values are adjusted for distributions. */
+  fun setAdjustForDistributions(adjust: Boolean)
+
+  /** Whether distribution adjustment is enabled, as an observable flow. */
+  val adjustForDistributionsFlow: StateFlow<Boolean>
+
   /** The selected theme preference (0 = light, 1 = dark, 2 = follow system). */
   var themePref: Int
 
