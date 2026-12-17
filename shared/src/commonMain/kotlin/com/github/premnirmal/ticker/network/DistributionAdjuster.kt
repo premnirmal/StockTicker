@@ -33,6 +33,8 @@ class DistributionAdjuster(
         val lastBarClose: Double,
         val eventsAfterLastBar: List<DistributionEvent>,
         val fetchedAtMs: Long,
+        /** The last trade time this reference was fetched for, if the caller knew it. */
+        val requestedMarketTime: Long? = null,
     )
 
     private data class DailyBar(
@@ -44,15 +46,37 @@ class DistributionAdjuster(
     private val cacheMutex = Mutex()
     private val cache = mutableMapOf<String, DailyDistributionReference>()
 
+    /** Per-symbol locks (guarded by [cacheMutex]) so concurrent lookups share a single request. */
+    private val symbolLocks = mutableMapOf<String, Mutex>()
+
+    /** Shared by all callers, so overlapping refreshes stay within the limit together. */
+    private val requestSemaphore = Semaphore(MAX_CONCURRENT_REQUESTS)
+
     suspend fun fetchDailyReference(
         symbol: String,
         regularMarketTime: Long? = null,
     ): DailyDistributionReference? {
-        val now = clock.currentTimeMillis()
-        val cached = cacheMutex.withLock { cache[symbol] }
-        if (cached != null && isCacheValid(cached, now, regularMarketTime)) {
-            return cached
+        cachedReference(symbol, regularMarketTime)?.let { return it }
+        val symbolLock = cacheMutex.withLock { symbolLocks.getOrPut(symbol) { Mutex() } }
+        return symbolLock.withLock {
+            // Another caller may have fetched this symbol while we waited for the lock.
+            cachedReference(symbol, regularMarketTime)
+                ?: requestSemaphore.withPermit { requestDailyReference(symbol, regularMarketTime) }
         }
+    }
+
+    private suspend fun cachedReference(
+        symbol: String,
+        regularMarketTime: Long?,
+    ): DailyDistributionReference? {
+        val cached = cacheMutex.withLock { cache[symbol] } ?: return null
+        return cached.takeIf { isCacheValid(it, clock.currentTimeMillis(), regularMarketTime) }
+    }
+
+    private suspend fun requestDailyReference(
+        symbol: String,
+        regularMarketTime: Long?,
+    ): DailyDistributionReference? {
         return try {
             val historicalData = chartApi.fetchChartData(
                 symbol = symbol,
@@ -61,7 +85,9 @@ class DistributionAdjuster(
                 events = DISTRIBUTION_EVENTS,
             )
             val result = historicalData.chart.result.firstOrNull() ?: return null
-            val reference = extractDailyReference(result, clock.currentTimeMillis()) ?: return null
+            val reference = extractDailyReference(result, clock.currentTimeMillis())
+                ?.copy(requestedMarketTime = regularMarketTime)
+                ?: return null
             cacheMutex.withLock { cache[symbol] = reference }
             reference
         } catch (ex: CancellationException) {
@@ -76,15 +102,11 @@ class DistributionAdjuster(
         quotes: List<Quote>,
         regularMarketTimes: Map<String, Long?>,
     ) {
-        if (quotes.isEmpty()) return
-        val semaphore = Semaphore(MAX_CONCURRENT_REQUESTS)
+        val eligibleQuotes = quotes.filter { canPayDistributions(it.quoteType) }
+        if (eligibleQuotes.isEmpty()) return
         coroutineScope {
-            quotes.map { quote ->
-                launch {
-                    semaphore.withPermit {
-                        adjustQuote(quote, regularMarketTimes[quote.symbol])
-                    }
-                }
+            eligibleQuotes.map { quote ->
+                launch { adjustQuote(quote, regularMarketTimes[quote.symbol]) }
             }.joinAll()
         }
     }
@@ -110,14 +132,20 @@ class DistributionAdjuster(
         }
     }
 
+    /**
+     * A reference expires after [CACHE_TTL_MS], or earlier when a new session has started since it was
+     * fetched. The session check also accepts the trade time the reference was fetched for: when the
+     * daily bars lag behind the last trade, fetching again would only return the same bars.
+     */
     private fun isCacheValid(
         cached: DailyDistributionReference,
         nowMs: Long,
         regularMarketTime: Long?,
     ): Boolean {
         val withinTtl = nowMs - cached.fetchedAtMs < CACHE_TTL_MS
+        val coveredUntil = maxOf(cached.lastBarTimestamp, cached.requestedMarketTime ?: 0L)
         val coversSession = regularMarketTime == null ||
-            regularMarketTime - cached.lastBarTimestamp <= SAME_DAY_TOLERANCE_SECONDS
+            regularMarketTime - coveredUntil <= SAME_DAY_TOLERANCE_SECONDS
         return withinTtl && coversSession
     }
 
@@ -127,10 +155,19 @@ class DistributionAdjuster(
         const val DAILY_REFERENCE_RANGE = "5d"
         const val CACHE_TTL_MS = 30 * 60 * 1000L
         const val SAME_DAY_TOLERANCE_SECONDS = 43_200L
-        const val ONE_DAY_SECONDS = 86_400L
         const val RATIO_EPSILON = 1e-5
         const val PRICE_EPSILON = 1e-4
         const val MAX_CONCURRENT_REQUESTS = 5
+
+        private val DISTRIBUTING_QUOTE_TYPES = setOf("EQUITY", "ETF", "MUTUALFUND")
+
+        /**
+         * Whether an instrument of Yahoo's [quoteType] can pay distributions. Crypto, currencies,
+         * futures, indexes etc. never do, so they need no daily reference. An unknown (missing) type
+         * can't be ruled out.
+         */
+        fun canPayDistributions(quoteType: String?): Boolean =
+            quoteType.isNullOrBlank() || quoteType in DISTRIBUTING_QUOTE_TYPES
 
         fun allDistributionEvents(events: ChartEvents?): List<DistributionEvent> {
             val all = events?.dividends?.values.orEmpty() + events?.capitalGains?.values.orEmpty()
@@ -217,8 +254,10 @@ class DistributionAdjuster(
             if (regularMarketTime != null &&
                 regularMarketTime - reference.lastBarTimestamp > SAME_DAY_TOLERANCE_SECONDS
             ) {
+                // Only events from the last trade's own session: never an upcoming ex-date, nor one
+                // from an earlier session that the daily bars haven't caught up with.
                 val dayDist = reference.eventsAfterLastBar
-                    .filter { abs(it.date!! - regularMarketTime) <= ONE_DAY_SECONDS }
+                    .filter { regularMarketTime - it.date!! in 0..SAME_DAY_TOLERANCE_SECONDS }
                     .sumOf { it.amount!! }
                 return if (dayDist > 0.0 && dayDist < reference.lastBarClose) {
                     adjustIfNotAlreadyAdjusted(

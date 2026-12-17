@@ -10,11 +10,24 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DistributionAdjusterTest {
 
     private class FakeClock(var nowMillis: Long = 1_700_000_000_000L) : AppClock {
@@ -347,5 +360,119 @@ class DistributionAdjusterTest {
 
         assertEquals(98f, good2.previousClose, 0.01f)
         assertEquals(2, chartCalls)
+    }
+
+    @Test
+    fun adjustQuotes_ignoresUpcomingDividendAfterLastTrade() = runTest {
+        val lastBar = 1_797_345_000L
+        val lastTrade = lastBar + 86_400L + 23_400L // Close of the next session, whose bar is missing.
+        val upcomingExDate = lastBar + 2 * 86_400L // 17.5 hours after the last trade.
+        val engine = MockEngine {
+            respond(
+                chartJson(
+                    timestamps = listOf(lastBar - 86_400L, lastBar),
+                    closes = listOf(101.0, 100.0),
+                    dividends = mapOf(upcomingExDate to 2.5),
+                ),
+                HttpStatusCode.OK,
+                jsonHeaders,
+            )
+        }
+        val quote = Quote(symbol = "SOON", lastTradePrice = 99f, change = -1f, changeInPercent = -1f)
+            .apply { previousClose = 100f }
+
+        adjuster(engine).adjustQuotes(listOf(quote), mapOf("SOON" to lastTrade))
+
+        assertEquals(100f, quote.previousClose)
+        assertEquals(-1f, quote.change)
+    }
+
+    @Test
+    fun fetchDailyReference_cachesLaggingBarsButRefetchesForNewSession() = runTest {
+        val t1 = 1_797_345_000L
+        val t2 = 1_797_431_400L
+        var chartCalls = 0
+        val engine = MockEngine {
+            chartCalls++
+            respond(
+                chartJson(timestamps = listOf(t1, t2), closes = listOf(100.0, 99.0)),
+                HttpStatusCode.OK,
+                jsonHeaders,
+            )
+        }
+        val clock = FakeClock()
+        val adj = adjuster(engine, clock)
+
+        // The last trade is more than 12 hours after the last bar, yet the TTL still applies.
+        val laggingTrade = t2 + 13 * 3_600L
+        adj.fetchDailyReference("LAG", laggingTrade)
+        adj.fetchDailyReference("LAG", laggingTrade + 60L)
+        assertEquals(1, chartCalls)
+
+        // A trade in a newer session invalidates it once.
+        val nextSession = laggingTrade + 86_400L
+        adj.fetchDailyReference("LAG", nextSession)
+        adj.fetchDailyReference("LAG", nextSession + 60L)
+        assertEquals(2, chartCalls)
+
+        clock.nowMillis += DistributionAdjuster.CACHE_TTL_MS
+        adj.fetchDailyReference("LAG", nextSession + 60L)
+        assertEquals(3, chartCalls)
+    }
+
+    @Test
+    fun fetchDailyReference_sharesRequestBetweenConcurrentLookupsOfSameSymbol() = runTest {
+        var chartCalls = 0
+        val release = CompletableDeferred<Unit>()
+        val engine = MockEngine {
+            chartCalls++
+            release.await()
+            respond(
+                chartJson(timestamps = listOf(1_797_345_000L), closes = listOf(100.0)),
+                HttpStatusCode.OK,
+                jsonHeaders,
+            )
+        }
+        val adj = adjuster(engine)
+
+        val lookups = List(3) { async { adj.fetchDailyReference("SAME") } }
+        runCurrent()
+        release.complete(Unit)
+
+        assertEquals(1, lookups.awaitAll().distinct().size)
+        assertEquals(1, chartCalls)
+    }
+
+    @Test
+    fun adjustQuotes_sharesConcurrencyLimitBetweenOverlappingCalls() = runTest {
+        val limit = DistributionAdjuster.MAX_CONCURRENT_REQUESTS
+        val counter = Mutex()
+        var active = 0
+        var maxActive = 0
+        val limitReached = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val engine = MockEngine {
+            counter.withLock {
+                active++
+                maxActive = maxOf(maxActive, active)
+                if (active == limit) limitReached.complete(Unit)
+            }
+            release.await()
+            counter.withLock { active-- }
+            respondError(HttpStatusCode.NotFound)
+        }
+        val adj = adjuster(engine)
+        fun quotes(prefix: String) = List(limit) {
+            Quote(symbol = "$prefix$it", lastTradePrice = 99f).apply { previousClose = 100f }
+        }
+
+        val calls = listOf("A", "B").map { launch { adj.adjustQuotes(quotes(it), emptyMap()) } }
+        limitReached.await()
+        // Real time, as the mock engine runs on its own dispatcher: let any excess request arrive.
+        withContext(Dispatchers.Default) { delay(100) }
+        release.complete(Unit)
+        calls.joinAll()
+
+        assertEquals(limit, maxActive)
     }
 }

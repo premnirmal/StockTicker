@@ -22,7 +22,7 @@ class FakeStocksProvider(
         quotes.associateBy { it.symbol }.toMutableMap()
 
     /** Result returned by [fetchStock]; defaults to the cached quote (or a failure when absent). */
-    var fetchStockResult: ((String) -> FetchResult<Quote>)? = null
+    var fetchStockResult: (suspend (String) -> FetchResult<Quote>)? = null
 
     private val _tickers = MutableStateFlow(quotesBySymbol.keys.toList())
     override val tickers: StateFlow<List<String>> = _tickers

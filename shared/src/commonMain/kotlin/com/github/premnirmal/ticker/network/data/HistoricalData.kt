@@ -58,7 +58,6 @@ data class Meta(
     @SerialName("exchangeTimezoneName") val exchangeTimezoneName: String?,
     @SerialName("regularMarketPrice") val regularMarketPrice: Double,
     @SerialName("chartPreviousClose") val chartPreviousClose: Double,
-    @SerialName("previousClose") val previousClose: Double? = null,
     @SerialName("priceHint") val priceHint: Long?,
     @SerialName("currentTradingPeriod") val currentTradingPeriod: CurrentTradingPeriod?,
     @SerialName("dataGranularity") val dataGranularity: String?,

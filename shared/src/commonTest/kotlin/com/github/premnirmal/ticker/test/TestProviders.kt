@@ -1,9 +1,11 @@
 package com.github.premnirmal.ticker.test
 
+import com.github.premnirmal.ticker.UserPreferences
 import com.github.premnirmal.ticker.model.HistoryProvider
 import com.github.premnirmal.ticker.network.ApeWisdom
 import com.github.premnirmal.ticker.network.ChartApi
 import com.github.premnirmal.ticker.network.CrumbStore
+import com.github.premnirmal.ticker.network.DistributionAdjuster
 import com.github.premnirmal.ticker.network.GoogleNewsApi
 import com.github.premnirmal.ticker.network.NewsProvider
 import com.github.premnirmal.ticker.network.StocksApi
@@ -64,7 +66,14 @@ object TestProviders {
         suggestionApi = SuggestionApi(
             baseUrl = "https://query2.finance.yahoo.com/v1/finance/",
             httpClient = jsonClient(unusedEngine())
-        )
+        ),
+        userPreferences = FakeUserPreferences(),
+        distributionAdjuster = DistributionAdjuster(chartApi(unusedEngine()))
+    )
+
+    fun chartApi(engine: MockEngine) = ChartApi(
+        baseUrl = "https://query1.finance.yahoo.com/v8/finance/",
+        httpClient = jsonClient(engine)
     )
 
     fun newsProvider(
@@ -82,12 +91,17 @@ object TestProviders {
         stocksApi = stocksApi(yahooQuoteEngine)
     )
 
-    fun historyProvider(engine: MockEngine = unusedEngine()) = HistoryProvider(
-        chartApi = ChartApi(
-            baseUrl = "https://query1.finance.yahoo.com/v8/finance/",
-            httpClient = jsonClient(engine)
+    fun historyProvider(
+        engine: MockEngine = unusedEngine(),
+        userPreferences: UserPreferences = FakeUserPreferences()
+    ): HistoryProvider {
+        val chartApi = chartApi(engine)
+        return HistoryProvider(
+            chartApi = chartApi,
+            userPreferences = userPreferences,
+            distributionAdjuster = DistributionAdjuster(chartApi)
         )
-    )
+    }
 
     /** A minimal RSS feed with the given [titles], as the Google/Yahoo news APIs expect. */
     fun rssFeed(vararg titles: String): String {

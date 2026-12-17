@@ -61,8 +61,10 @@ class StocksApiTest {
         initialLoadEngine: MockEngine = unusedEngine(),
         crumbEngine: MockEngine = unusedEngine(),
         suggestionEngine: MockEngine = unusedEngine(),
-        userPreferences: UserPreferences? = null,
-        distributionAdjuster: DistributionAdjuster? = null,
+        userPreferences: UserPreferences = FakeUserPreferences(),
+        distributionAdjuster: DistributionAdjuster = DistributionAdjuster(
+            ChartApi("https://query1.finance.yahoo.com/v8/finance/", jsonClient(unusedEngine()))
+        ),
     ) = StocksApi(
         yahooFinanceInitialLoad = initialLoad(initialLoadEngine),
         yahooFinanceCrumb = crumbApi(crumbEngine),
@@ -307,6 +309,44 @@ class StocksApiTest {
         assertTrue(result.wasSuccessful)
         assertEquals(0, chartCalls)
         assertEquals(0.1f, result.data.first().change)
+    }
+
+    @Test
+    fun getStocksOnlyRequestsChartsForInstrumentsThatCanPayDistributions() = runTest {
+        val types = mapOf(
+            "AAPL" to "EQUITY",
+            "VTI" to "ETF",
+            "FCNTX" to "MUTUALFUND",
+            "BTC-USD" to "CRYPTOCURRENCY",
+            "EURUSD=X" to "CURRENCY",
+            "ES=F" to "FUTURE",
+            "^GSPC" to "INDEX",
+        )
+        val results = types.entries.joinToString(",") { (symbol, type) ->
+            """{"region":"US","quoteType":"$type","symbol":"$symbol",""" +
+                """"regularMarketPrice":1.0,"regularMarketChange":0.1,""" +
+                """"regularMarketChangePercent":0.5}"""
+        }
+        val yahooEngine = MockEngine {
+            respond("""{"quoteResponse":{"result":[$results]}}""", HttpStatusCode.OK, jsonHeaders)
+        }
+        val chartSymbols = mutableSetOf<String>()
+        val chartEngine = MockEngine { request ->
+            chartSymbols += request.url.segments.last()
+            respondError(HttpStatusCode.NotFound)
+        }
+        val api = stocksApi(
+            yahooEngine = yahooEngine,
+            userPreferences = FakeUserPreferences().apply { setAdjustForDistributions(true) },
+            distributionAdjuster = DistributionAdjuster(
+                ChartApi("https://query1.finance.yahoo.com/v8/finance/", jsonClient(chartEngine))
+            ),
+        )
+
+        val result = api.getStocks(types.keys.toList())
+
+        assertEquals(types.keys.toList(), result.data.map { it.symbol })
+        assertEquals(setOf("AAPL", "VTI", "FCNTX"), chartSymbols)
     }
 
     @Test

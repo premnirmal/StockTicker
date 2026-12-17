@@ -1,5 +1,7 @@
 package com.github.premnirmal.ticker.network
 
+import com.github.premnirmal.ticker.test.FakeUserPreferences
+import com.github.premnirmal.ticker.test.TestProviders
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -67,7 +69,9 @@ class NewsProviderTest {
         suggestionApi = SuggestionApi(
             baseUrl = "https://query2.finance.yahoo.com/v1/finance/",
             httpClient = jsonClient(unusedEngine())
-        )
+        ),
+        userPreferences = FakeUserPreferences(),
+        distributionAdjuster = DistributionAdjuster(TestProviders.chartApi(unusedEngine()))
     )
 
     private fun newsProvider(

@@ -23,8 +23,8 @@ import kotlin.math.abs
  */
 class HistoryProvider(
     private val chartApi: ChartApi,
-    private val userPreferences: UserPreferences? = null,
-    private val distributionAdjuster: DistributionAdjuster? = null,
+    private val userPreferences: UserPreferences,
+    private val distributionAdjuster: DistributionAdjuster,
 ) {
 
     private data class RawCandle(
@@ -40,7 +40,7 @@ class HistoryProvider(
         symbol: String,
         range: Range
     ): FetchResult<ChartData> = withContext(ioDispatcher) {
-        val adjust = userPreferences?.adjustForDistributions() == true
+        val adjust = userPreferences.adjustForDistributions()
         val chartData = try {
             val historicalData =
                 chartApi.fetchChartData(
@@ -81,7 +81,11 @@ class HistoryProvider(
         }
 
         if (range == Range.ONE_DAY) {
-            val adjustedPrev = resolveOneDayPreviousClose(symbol, meta.chartPreviousClose, meta.regularMarketTime)
+            val adjustedPrev = if (DistributionAdjuster.canPayDistributions(meta.instrumentType)) {
+                resolveOneDayPreviousClose(symbol, meta.chartPreviousClose, meta.regularMarketTime)
+            } else {
+                meta.chartPreviousClose
+            }
             return ChartData(
                 chartPreviousClose = adjustedPrev.toFloat(),
                 regularMarketPrice = regularMarketPrice,
@@ -104,7 +108,7 @@ class HistoryProvider(
         rawPreviousClose: Double,
         regularMarketTime: Long?,
     ): Double {
-        val reference = distributionAdjuster?.fetchDailyReference(symbol, regularMarketTime)
+        val reference = distributionAdjuster.fetchDailyReference(symbol, regularMarketTime)
             ?: return rawPreviousClose
         return DistributionAdjuster.resolveAdjustedPreviousClose(
             currentPreviousClose = rawPreviousClose,
@@ -120,17 +124,20 @@ class HistoryProvider(
         firstTradeDate: Long?,
         events: ChartEvents?,
     ): ChartData {
-        val hasAdjClose = candles.any { val a = it.adjClose; a != null && a > 0.0 }
-        if (hasAdjClose) {
+        val allEvents = DistributionAdjuster.allDistributionEvents(events)
+        // Adjusted closes are only usable when every candle has one: mixing adjusted and raw candles
+        // would put artificial jumps in the chart.
+        val hasAllAdjCloses = candles.isNotEmpty() &&
+            candles.all { it.adjClose != null && it.adjClose > 0.0 && it.close > 0.0 }
+        if (hasAllAdjCloses) {
             return adjustWithAdjClose(
                 candles = candles,
                 rawChartPreviousClose = rawChartPreviousClose,
                 regularMarketPrice = regularMarketPrice,
                 firstTradeDate = firstTradeDate,
-                allEvents = DistributionAdjuster.allDistributionEvents(events),
+                allEvents = allEvents,
             )
         }
-        val allEvents = DistributionAdjuster.allDistributionEvents(events)
         if (allEvents.isNotEmpty() && candles.isNotEmpty()) {
             return adjustWithEvents(
                 candles = candles,
@@ -148,6 +155,7 @@ class HistoryProvider(
         )
     }
 
+    /** Requires [candles] to be non-empty and all have a positive close and adjusted close. */
     private fun adjustWithAdjClose(
         candles: List<RawCandle>,
         rawChartPreviousClose: Double,
@@ -156,40 +164,27 @@ class HistoryProvider(
         allEvents: List<DistributionEvent>,
     ): ChartData {
         val dataPoints = candles.map { candle ->
-            val adj = candle.adjClose
-            if (adj != null && adj > 0.0 && candle.close > 0.0) {
-                val ratio = adj / candle.close
-                DataPoint(
-                    candle.stamp.toFloat(),
-                    (candle.high * ratio).toFloat(),
-                    (candle.low * ratio).toFloat(),
-                    (candle.open * ratio).toFloat(),
-                    adj.toFloat(),
-                )
-            } else {
-                candle.toDataPoint()
-            }
+            val ratio = candle.adjClose!! / candle.close
+            DataPoint(
+                candle.stamp.toFloat(),
+                (candle.high * ratio).toFloat(),
+                (candle.low * ratio).toFloat(),
+                (candle.open * ratio).toFloat(),
+                candle.adjClose.toFloat(),
+            )
         }
-        val firstValid = candles.firstOrNull {
-            val a = it.adjClose
-            a != null && a > 0.0 && it.close > 0.0
-        }
-        val adjustedPrevClose = if (firstValid != null) {
-            val firstRatio = firstValid.adjClose!! / firstValid.close
-            val firstDayDist = allEvents
-                .filter { abs(it.date!! - firstValid.stamp) <= DistributionAdjuster.SAME_DAY_TOLERANCE_SECONDS }
-                .sumOf { it.amount!! }
-            val basePrev = if (firstDayDist > 0.0 && firstDayDist < rawChartPreviousClose) {
-                rawChartPreviousClose - firstDayDist
-            } else {
-                rawChartPreviousClose
-            }
-            basePrev * firstRatio
+        val first = candles.first()
+        val firstRatio = first.adjClose!! / first.close
+        val firstDayDist = allEvents
+            .filter { abs(it.date!! - first.stamp) <= DistributionAdjuster.SAME_DAY_TOLERANCE_SECONDS }
+            .sumOf { it.amount!! }
+        val basePrev = if (firstDayDist > 0.0 && firstDayDist < rawChartPreviousClose) {
+            rawChartPreviousClose - firstDayDist
         } else {
             rawChartPreviousClose
         }
         return ChartData(
-            chartPreviousClose = adjustedPrevClose.toFloat(),
+            chartPreviousClose = (basePrev * firstRatio).toFloat(),
             regularMarketPrice = regularMarketPrice,
             dataPoints = dataPoints,
             firstTradeDate = firstTradeDate,

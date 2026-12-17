@@ -33,7 +33,15 @@ class StocksApiTest : BaseUnitTest() {
             yahooFinanceCrumb = Mocker.provide(YahooCrumbApi::class)
             yahooFinanceInitialLoad = Mocker.provide(YahooFinanceInitialLoadApi::class)
             val suggestionApi = Mocker.provide(SuggestionApi::class)
-            stocksApi = StocksApi(yahooFinanceInitialLoad, yahooFinanceCrumb, yahooFinance, mockPrefs, suggestionApi)
+            stocksApi = StocksApi(
+                yahooFinanceInitialLoad = yahooFinanceInitialLoad,
+                yahooFinanceCrumb = yahooFinanceCrumb,
+                yahooFinance = yahooFinance,
+                crumbStore = mockPrefs,
+                suggestionApi = suggestionApi,
+                userPreferences = mockPrefs,
+                distributionAdjuster = Mocker.provide(DistributionAdjuster::class)
+            )
             val yahooStockList = parseJsonFile<YahooResponse>("YahooQuotes.json")
             whenever(yahooFinance.getStocks(any())).thenReturn(
                 YahooQuoteResult(statusCode = 200, response = yahooStockList)

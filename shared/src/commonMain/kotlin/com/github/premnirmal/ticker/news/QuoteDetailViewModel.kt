@@ -67,6 +67,12 @@ class QuoteDetailViewModel constructor(
 
     private var fetchQuoteJob: Job? = null
     private var fetchChartJob: Job? = null
+
+    /**
+     * Quote re-fetch after the distribution setting changes. Kept apart from [fetchQuoteJob] so that it
+     * doesn't stop the real-time polling.
+     */
+    private var adjustmentRefreshJob: Job? = null
     private var quoteSummary: QuoteSummary? = null
     private var currentSymbol: String? = null
     val range = MutableStateFlow<Range>(Range.ONE_DAY)
@@ -76,7 +82,10 @@ class QuoteDetailViewModel constructor(
             userPreferences.adjustForDistributionsFlow.drop(1).collect {
                 val symbol = currentSymbol ?: return@collect
                 fetchChartData(symbol, range.value)
-                launch { fetchQuoteInternal(symbol, allowCache = false) }
+                adjustmentRefreshJob?.cancel()
+                adjustmentRefreshJob = viewModelScope.launch {
+                    fetchQuoteInternal(symbol, allowCache = false)
+                }
             }
         }
     }
@@ -122,7 +131,10 @@ class QuoteDetailViewModel constructor(
 
     private suspend fun fetchQuoteInternal(ticker: String, allowCache: Boolean = true) {
         quoteSummary = null
+        val adjusted = userPreferences.adjustForDistributions()
         val fetchStock = stocksProvider.fetchStock(ticker, allowCache = allowCache)
+        // The setting changed mid-fetch, so this result may be outdated: leave it to adjustmentRefreshJob.
+        if (adjusted != userPreferences.adjustForDistributions()) return
         if (fetchStock.wasSuccessful) {
             _quote.emit(FetchResult.success(QuoteWithSummary(fetchStock.data, quoteSummary)))
         } else {
@@ -137,10 +149,13 @@ class QuoteDetailViewModel constructor(
         fetchQuoteJob = viewModelScope.launch(Dispatchers.Default) {
             do {
                 var isMarketOpen = false
+                val adjusted = userPreferences.adjustForDistributions()
                 val result = stocksProvider.fetchStock(symbol, allowCache = false)
                 if (result.wasSuccessful) {
                     isMarketOpen = result.data.isMarketOpen
-                    _quote.emit(FetchResult.success(QuoteWithSummary(result.data, quoteSummary)))
+                    if (adjusted == userPreferences.adjustForDistributions()) {
+                        _quote.emit(FetchResult.success(QuoteWithSummary(result.data, quoteSummary)))
+                    }
                 }
                 delay(REAL_TIME_INTERVAL_MS)
             } while (isActive && result.wasSuccessful && isMarketOpen)
@@ -223,6 +238,7 @@ class QuoteDetailViewModel constructor(
         currentSymbol = null
         fetchQuoteJob?.cancel()
         fetchChartJob?.cancel()
+        adjustmentRefreshJob?.cancel()
         _newsData.value = emptyList()
         _data.value = null
         _quote.resetReplayCache()

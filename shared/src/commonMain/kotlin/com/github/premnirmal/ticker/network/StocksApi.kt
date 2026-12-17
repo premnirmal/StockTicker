@@ -26,8 +26,8 @@ class StocksApi(
     private val yahooFinance: YahooFinanceApi,
     private val crumbStore: CrumbStore,
     private val suggestionApi: SuggestionApi,
-    private val userPreferences: UserPreferences? = null,
-    private val distributionAdjuster: DistributionAdjuster? = null,
+    private val userPreferences: UserPreferences,
+    private val distributionAdjuster: DistributionAdjuster,
 ) {
 
     val csrfTokenMatchPattern by lazy {
@@ -104,7 +104,7 @@ class StocksApi(
                 val quoteNets = getStocksYahoo(tickerList)
                     ?: return@withContext FetchResult.failure(FetchException("Failed to fetch"))
                 val quotes = quoteNets.toQuoteMap().toOrderedList(tickerList)
-                if (userPreferences?.adjustForDistributions() == true && distributionAdjuster != null) {
+                if (userPreferences.adjustForDistributions()) {
                     val regularMarketTimes = quoteNets.associate { it.symbol to it.regularMarketTime }
                     distributionAdjuster.adjustQuotes(quotes, regularMarketTimes)
                 }
@@ -122,7 +122,7 @@ class StocksApi(
                     ?: return@withContext FetchResult.failure(FetchException("Failed to fetch $ticker"))
                 val firstQuoteNet = quoteNets.first()
                 val quote = firstQuoteNet.toQuote()
-                if (userPreferences?.adjustForDistributions() == true && distributionAdjuster != null) {
+                if (userPreferences.adjustForDistributions()) {
                     distributionAdjuster.adjustQuotes(
                         quotes = listOf(quote),
                         regularMarketTimes = mapOf(quote.symbol to firstQuoteNet.regularMarketTime),

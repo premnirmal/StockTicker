@@ -1,10 +1,8 @@
 package com.github.premnirmal.ticker.model
 
-import com.github.premnirmal.ticker.network.ChartApi
 import com.github.premnirmal.ticker.network.DistributionAdjuster
-import com.github.premnirmal.ticker.network.installDefaults
 import com.github.premnirmal.ticker.test.FakeUserPreferences
-import io.ktor.client.HttpClient
+import com.github.premnirmal.ticker.test.TestProviders
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
@@ -55,17 +53,8 @@ class HistoryProviderTest {
 
     private fun historyProvider(
         engine: MockEngine,
-        prefs: FakeUserPreferences? = null,
-        includeAdjuster: Boolean = false,
-    ): HistoryProvider {
-        val client = HttpClient(engine) { installDefaults() }
-        val chartApi = ChartApi(baseUrl = "https://query1.finance.yahoo.com/v8/finance/", httpClient = client)
-        return HistoryProvider(
-            chartApi = chartApi,
-            userPreferences = prefs,
-            distributionAdjuster = if (includeAdjuster) DistributionAdjuster(chartApi) else null,
-        )
-    }
+        prefs: FakeUserPreferences = FakeUserPreferences(),
+    ): HistoryProvider = TestProviders.historyProvider(engine, prefs)
 
     @Test
     fun fetchDataByRange_mapsAndSortsDataPoints() = runTest {
@@ -121,7 +110,7 @@ class HistoryProviderTest {
             respond(json, HttpStatusCode.OK, jsonHeaders)
         }
         val prefs = FakeUserPreferences().apply { setAdjustForDistributions(false) }
-        val result = historyProvider(engine, prefs, includeAdjuster = true)
+        val result = historyProvider(engine, prefs)
             .fetchDataByRange("AAPL", Range.ONE_MONTH)
 
         assertTrue(result.wasSuccessful)
@@ -151,7 +140,7 @@ class HistoryProviderTest {
             respond(json, HttpStatusCode.OK, jsonHeaders)
         }
         val prefs = FakeUserPreferences().apply { setAdjustForDistributions(true) }
-        val result = historyProvider(engine, prefs, includeAdjuster = true)
+        val result = historyProvider(engine, prefs)
             .fetchDataByRange("VTI", Range.ONE_MONTH)
 
         assertTrue(result.wasSuccessful)
@@ -182,7 +171,7 @@ class HistoryProviderTest {
         """.trimIndent()
         val engine = MockEngine { respond(json, HttpStatusCode.OK, jsonHeaders) }
         val prefs = FakeUserPreferences().apply { setAdjustForDistributions(true) }
-        val result = historyProvider(engine, prefs, includeAdjuster = true)
+        val result = historyProvider(engine, prefs)
             .fetchDataByRange("VTI", Range.ONE_MONTH)
 
         assertTrue(result.wasSuccessful)
@@ -206,12 +195,59 @@ class HistoryProviderTest {
         """.trimIndent()
         val engine = MockEngine { respond(json, HttpStatusCode.OK, jsonHeaders) }
         val prefs = FakeUserPreferences().apply { setAdjustForDistributions(true) }
-        val result = historyProvider(engine, prefs, includeAdjuster = true)
+        val result = historyProvider(engine, prefs)
             .fetchDataByRange("FUND", Range.ONE_MONTH)
 
         assertTrue(result.wasSuccessful)
         assertEquals(98.0f, result.data.chartPreviousClose, 0.01f)
         assertEquals(listOf(98.0f, 98.0f), result.data.dataPoints.map { it.closeVal })
+    }
+
+    @Test
+    fun fetchDataByRange_settingOnUsesEventsWhenSomeAdjClosesAreMissing() = runTest {
+        val t1 = 1_797_258_600L
+        val t2 = 1_797_345_000L
+        val t3 = 1_797_431_400L
+        val json = """
+            {"chart":{"result":[{
+              "meta":{"currency":"USD","symbol":"VTI","regularMarketPrice":98.0,"chartPreviousClose":100.0},
+              "timestamp":[$t1,$t2,$t3],
+              "indicators":{
+                "quote":[{"open":[100.0,100.0,98.0],"high":[100.0,100.0,98.0],"low":[100.0,100.0,98.0],"close":[100.0,100.0,98.0]}],
+                "adjclose":[{"adjclose":[98.0,null,98.0]}]
+              },
+              "events":{"dividends":{"$t3":{"amount":2.0,"date":$t3}}}
+            }],"error":null}}
+        """.trimIndent()
+        val engine = MockEngine { respond(json, HttpStatusCode.OK, jsonHeaders) }
+        val prefs = FakeUserPreferences().apply { setAdjustForDistributions(true) }
+        val result = historyProvider(engine, prefs).fetchDataByRange("VTI", Range.ONE_MONTH)
+
+        assertTrue(result.wasSuccessful)
+        assertEquals(98.0f, result.data.chartPreviousClose, 0.01f)
+        assertEquals(listOf(98.0f, 98.0f, 98.0f), result.data.dataPoints.map { it.closeVal })
+    }
+
+    @Test
+    fun fetchDataByRange_settingOnOneDaySkipsDailyReferenceForCrypto() = runTest {
+        val ranges = mutableListOf<String?>()
+        val json = """
+            {"chart":{"result":[{
+              "meta":{"currency":"USD","symbol":"BTC-USD","instrumentType":"CRYPTOCURRENCY",
+                      "regularMarketPrice":99.0,"chartPreviousClose":100.0,"regularMarketTime":1797431400},
+              "timestamp":[1797431400],
+              "indicators":{"quote":[{"open":[98.5],"high":[99.5],"low":[98.0],"close":[99.0]}]}
+            }],"error":null}}
+        """.trimIndent()
+        val engine = MockEngine { request ->
+            ranges += request.url.parameters["range"]
+            respond(json, HttpStatusCode.OK, jsonHeaders)
+        }
+        val prefs = FakeUserPreferences().apply { setAdjustForDistributions(true) }
+        val result = historyProvider(engine, prefs).fetchDataByRange("BTC-USD", Range.ONE_DAY)
+
+        assertEquals(100.0f, result.data.chartPreviousClose)
+        assertEquals(listOf<String?>("1d"), ranges)
     }
 
     @Test
@@ -255,7 +291,7 @@ class HistoryProviderTest {
             respond(body, HttpStatusCode.OK, jsonHeaders)
         }
         val prefs = FakeUserPreferences().apply { setAdjustForDistributions(true) }
-        val provider = historyProvider(engine, prefs, includeAdjuster = true)
+        val provider = historyProvider(engine, prefs)
 
         val unadjustedResult = provider.fetchDataByRange("ETF", Range.ONE_DAY)
         assertTrue(unadjustedResult.wasSuccessful)

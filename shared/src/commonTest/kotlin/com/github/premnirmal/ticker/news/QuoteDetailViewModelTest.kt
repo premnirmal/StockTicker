@@ -1,6 +1,7 @@
 package com.github.premnirmal.ticker.news
 
 import com.github.premnirmal.ticker.components.AppClock
+import com.github.premnirmal.ticker.model.FetchResult
 import com.github.premnirmal.ticker.model.Range
 import com.github.premnirmal.ticker.network.data.Quote
 import com.github.premnirmal.ticker.test.FakeStocksProvider
@@ -251,13 +252,7 @@ class QuoteDetailViewModelTest {
         val viewModel = QuoteDetailViewModel(
             stocksProvider = FakeStocksProvider(listOf(quote)),
             newsProvider = TestProviders.newsProvider(),
-            historyProvider = com.github.premnirmal.ticker.model.HistoryProvider(
-                chartApi = com.github.premnirmal.ticker.network.ChartApi(
-                    baseUrl = "https://query1.finance.yahoo.com/v8/finance/",
-                    httpClient = TestProviders.jsonClient(chartEngine),
-                ),
-                userPreferences = prefs,
-            ),
+            historyProvider = TestProviders.historyProvider(chartEngine, prefs),
             userPreferences = prefs,
         )
 
@@ -270,5 +265,55 @@ class QuoteDetailViewModelTest {
 
         assertEquals(listOf("1mo", "1mo"), rangesRequested)
         assertEquals(listOf(null, "div,capitalGains"), eventsRequested)
+    }
+
+    @Test
+    fun togglingAdjustForDistributions_dropsQuoteFetchedWithPreviousSetting() = runTest {
+        val prefs = FakeUserPreferences()
+        val releaseOldFetch = CompletableDeferred<Unit>()
+        var fetches = 0
+        val provider = FakeStocksProvider().apply {
+            fetchStockResult = {
+                if (++fetches == 1) {
+                    releaseOldFetch.await()
+                    FetchResult.success(Quote(symbol = it, change = -1f))
+                } else {
+                    FetchResult.success(Quote(symbol = it, change = 1f))
+                }
+            }
+        }
+        val viewModel = viewModel(provider, prefs = prefs)
+
+        viewModel.fetchQuote("AAPL")
+        prefs.setAdjustForDistributions(true)
+        assertEquals(1f, viewModel.quote.first().data.quote.change)
+        releaseOldFetch.complete(Unit)
+
+        assertEquals(2, fetches)
+        assertFalse(viewModel.isRefreshing.value)
+        assertEquals(1f, viewModel.quote.first().data.quote.change)
+    }
+
+    @Test
+    fun reset_cancelsQuoteRefetchStartedByTogglingAdjustForDistributions() = runTest {
+        val prefs = FakeUserPreferences()
+        val release = CompletableDeferred<Unit>()
+        var started = false
+        val provider = FakeStocksProvider().apply {
+            fetchStockResult = {
+                started = true
+                release.await()
+                FetchResult.success(Quote(symbol = it))
+            }
+        }
+        val viewModel = viewModel(provider, prefs = prefs)
+        viewModel.loadQuote("AAPL")
+        prefs.setAdjustForDistributions(true)
+        assertTrue(started)
+
+        viewModel.reset()
+        release.complete(Unit)
+
+        assertTrue(viewModel.quote.replayCache.isEmpty())
     }
 }
