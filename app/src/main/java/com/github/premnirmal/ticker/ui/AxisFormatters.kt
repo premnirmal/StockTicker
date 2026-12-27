@@ -24,9 +24,10 @@ fun formatAxisHour(value: Double): String =
 fun formatAxisValue(value: Double): String =
     CompactNumberFormat.format(value)
 
-/** Formats the highlighted chart point (epoch-second timestamp, price) as a two-line marker label. */
-fun formatChartMarker(x: Double, y: Double): String {
-    val price = AppPreferences.DECIMAL_FORMAT.format(y)
-    val date = dateTimeOf(x).toLocalDate().format(DATE_FORMATTER)
-    return "$price\n$date"
-}
+/** Formats the inspected chart point's epoch-second timestamp as a date. */
+fun formatMarkerDate(value: Double): String =
+    dateTimeOf(value).toLocalDate().format(DATE_FORMATTER)
+
+/** Formats the inspected chart point's price in full. */
+fun formatMarkerPrice(value: Double): String =
+    AppPreferences.DECIMAL_FORMAT.format(value)

@@ -150,6 +150,11 @@
   <string name="one_year_short">1Y</string>
   <string name="five_years_short">5Y</string>
   <string name="max">∞</string>
+  <string name="candlestick_chart">Gráfico de velas</string>
+  <string name="candle_open_short">Ap</string>
+  <string name="candle_high_short">Máx</string>
+  <string name="candle_low_short">Mín</string>
+  <string name="candle_close_short">Ci</string>
   <string name="error_loading_graph">Error al cargar los datos del gráfico</string>
   <string name="widgets">Widgets</string>
   <string name="tutorial">Tutorial</string>

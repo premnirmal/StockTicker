@@ -42,7 +42,8 @@ import com.github.premnirmal.ticker.ui.fadingEdges
 import com.github.premnirmal.ticker.ui.formatAxisDate
 import com.github.premnirmal.ticker.ui.formatAxisHour
 import com.github.premnirmal.ticker.ui.formatAxisValue
-import com.github.premnirmal.ticker.ui.formatChartMarker
+import com.github.premnirmal.ticker.ui.formatMarkerDate
+import com.github.premnirmal.ticker.ui.formatMarkerPrice
 import com.github.premnirmal.tickerwidget.R
 import com.github.premnirmal.tickerwidget.ui.AppCard
 import com.github.premnirmal.tickerwidget.ui.theme.ColourPalette
@@ -149,6 +150,11 @@ fun QuoteDetailScreen(
         rangeOneYear = stringResource(R.string.one_year_short),
         rangeFiveYears = stringResource(R.string.five_years_short),
         rangeMax = stringResource(R.string.max),
+        candlestickChart = stringResource(R.string.candlestick_chart),
+        candleOpen = stringResource(R.string.candle_open_short),
+        candleHigh = stringResource(R.string.candle_high_short),
+        candleLow = stringResource(R.string.candle_low_short),
+        candleClose = stringResource(R.string.candle_close_short),
         positions = stringResource(R.string.positions),
         alerts = stringResource(R.string.alerts),
         notes = stringResource(R.string.notes),
@@ -226,7 +232,8 @@ fun QuoteDetailScreen(
         hourAxisFormatter = ::formatAxisHour,
         dateAxisFormatter = ::formatAxisDate,
         valueAxisFormatter = ::formatAxisValue,
-        markerFormatter = ::formatChartMarker,
+        markerDateFormatter = ::formatMarkerDate,
+        markerPriceFormatter = ::formatMarkerPrice,
         card = { cardModifier, onClick, content ->
             AppCard(modifier = cardModifier, onClick = onClick, content = content)
         },

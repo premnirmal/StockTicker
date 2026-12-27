@@ -33,7 +33,6 @@ detektCompose = "0.5.8"
 reorderable = "3.1.0"
 material3 = "1.4.0"
 glanceAppwidget = "1.2.0"
-vico = "2.5.1"
 coil = "3.4.0"
 
 # Migrated from refreshVersions (versions.properties)
@@ -99,7 +98,6 @@ kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime",
 detekt-formatting = { group = "io.gitlab.arturbosch.detekt", name = "detekt-formatting", version.ref = "detekt" }
 detekt-compose = { group = "io.nlopez.compose.rules", name = "detekt", version.ref = "detektCompose"}
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
-vico-multiplatform = { module = "com.patrykandpatrick.vico:multiplatform", version.ref = "vico" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 coil-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }

@@ -160,6 +160,11 @@
   <string name="one_year_short">1年</string>
   <string name="five_years_short">5年</string>
   <string name="max">∞</string>
+  <string name="candlestick_chart">ローソク足チャート</string>
+  <string name="candle_open_short">始</string>
+  <string name="candle_high_short">高</string>
+  <string name="candle_low_short">安</string>
+  <string name="candle_close_short">終</string>
   <string name="error_loading_graph">グラフの読み込み中にエラーが発生しました</string>
   <string name="widgets">ウィジェット</string>
   <string name="tutorial">チュートリアル</string>

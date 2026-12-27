@@ -160,6 +160,11 @@
   <string name="one_year_short">1Г</string>
   <string name="five_years_short">5Г</string>
   <string name="max">∞</string>
+  <string name="candlestick_chart">Свечной график</string>
+  <string name="candle_open_short">Откр</string>
+  <string name="candle_high_short">Макс</string>
+  <string name="candle_low_short">Мин</string>
+  <string name="candle_close_short">Закр</string>
   <string name="error_loading_graph">Ошибка загрузки графика</string>
   <string name="widgets">Виджеты</string>
   <string name="tutorial">Руководство</string>

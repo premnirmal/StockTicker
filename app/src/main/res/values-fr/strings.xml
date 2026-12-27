@@ -151,6 +151,11 @@
   <string name="one_year_short">1Y</string>
   <string name="five_years_short">5Y</string>
   <string name="max">∞</string>
+  <string name="candlestick_chart">Graphique en chandeliers</string>
+  <string name="candle_open_short">O</string>
+  <string name="candle_high_short">H</string>
+  <string name="candle_low_short">B</string>
+  <string name="candle_close_short">C</string>
   <string name="error_loading_graph">Erreur de chargement du graphique</string>
   <string name="widgets">Widgets</string>
   <string name="tutorial">Tutoriel</string>

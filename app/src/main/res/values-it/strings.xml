@@ -152,6 +152,11 @@
   <string name="one_year_short">1A</string>
   <string name="five_years_short">5A</string>
   <string name="max">Massimo</string>
+  <string name="candlestick_chart">Grafico a candele</string>
+  <string name="candle_open_short">A</string>
+  <string name="candle_high_short">Max</string>
+  <string name="candle_low_short">Min</string>
+  <string name="candle_close_short">C</string>
   <string name="error_loading_graph">Errore caricamento grafico</string>
   <string name="widgets">Widget</string>
   <string name="tutorial">Tutorial</string>

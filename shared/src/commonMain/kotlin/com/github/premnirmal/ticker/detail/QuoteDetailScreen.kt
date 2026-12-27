@@ -51,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +106,11 @@ data class QuoteDetailStrings(
     val rangeOneYear: String,
     val rangeFiveYears: String,
     val rangeMax: String,
+    val candlestickChart: String,
+    val candleOpen: String,
+    val candleHigh: String,
+    val candleLow: String,
+    val candleClose: String,
     val positions: String,
     val alerts: String,
     val notes: String,
@@ -182,7 +188,8 @@ fun QuoteDetailScreen(
     hourAxisFormatter: (Double) -> String,
     dateAxisFormatter: (Double) -> String,
     valueAxisFormatter: (Double) -> String,
-    markerFormatter: (x: Double, y: Double) -> String,
+    markerDateFormatter: (Double) -> String,
+    markerPriceFormatter: (Double) -> String,
     card: @Composable (modifier: Modifier, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) -> Unit,
     newsCard: @Composable (article: NewsArticle) -> Unit,
     modifier: Modifier = Modifier,
@@ -267,8 +274,8 @@ fun QuoteDetailScreen(
                 ) {
                     quoteInfo(
                         quote, chartData, changeColour, range, graphError, strings,
-                        hourAxisFormatter, dateAxisFormatter, valueAxisFormatter, markerFormatter,
-                        onRangeSelected
+                        hourAxisFormatter, dateAxisFormatter, valueAxisFormatter, markerDateFormatter,
+                        markerPriceFormatter, upColor, downColor, onRangeSelected
                     )
                     quoteDetailsGrid(details, card, onCardClick)
                     quotePositionsNotesAlerts(
@@ -292,8 +299,8 @@ fun QuoteDetailScreen(
                         ) {
                             quoteInfo(
                                 quote, chartData, changeColour, range, graphError, strings,
-                                hourAxisFormatter, dateAxisFormatter, valueAxisFormatter, markerFormatter,
-                                onRangeSelected
+                                hourAxisFormatter, dateAxisFormatter, valueAxisFormatter, markerDateFormatter,
+                                markerPriceFormatter, upColor, downColor, onRangeSelected
                             )
                             quoteBackground(website, longBusinessSummary, websiteLink)
                             item {
@@ -387,7 +394,10 @@ private fun LazyGridScope.quoteInfo(
     hourAxisFormatter: (Double) -> String,
     dateAxisFormatter: (Double) -> String,
     valueAxisFormatter: (Double) -> String,
-    markerFormatter: (x: Double, y: Double) -> String,
+    markerDateFormatter: (Double) -> String,
+    markerPriceFormatter: (Double) -> String,
+    upColor: Color,
+    downColor: Color,
     onRangeSelected: (Range) -> Unit,
 ) {
     val lastTradePrice = quote.priceFormat.format(chartData?.regularMarketPrice ?: quote.lastTradePrice)
@@ -446,7 +456,10 @@ private fun LazyGridScope.quoteInfo(
             hourAxisFormatter = hourAxisFormatter,
             dateAxisFormatter = dateAxisFormatter,
             valueAxisFormatter = valueAxisFormatter,
-            markerFormatter = markerFormatter,
+            markerDateFormatter = markerDateFormatter,
+            markerPriceFormatter = markerPriceFormatter,
+            upColor = upColor,
+            downColor = downColor,
             onRangeSelected = onRangeSelected,
         )
     }
@@ -462,7 +475,10 @@ private fun GraphItem(
     hourAxisFormatter: (Double) -> String,
     dateAxisFormatter: (Double) -> String,
     valueAxisFormatter: (Double) -> String,
-    markerFormatter: (x: Double, y: Double) -> String,
+    markerDateFormatter: (Double) -> String,
+    markerPriceFormatter: (Double) -> String,
+    upColor: Color,
+    downColor: Color,
     onRangeSelected: (Range) -> Unit,
 ) {
     // Keep the chart from consuming the whole viewport in short (landscape) windows so the range
@@ -473,6 +489,19 @@ private fun GraphItem(
     val chartHeight = with(density) {
         (windowInfo.containerSize.height.toDp() * ChartHeightRatio)
             .coerceIn(MinChartHeight, MaxChartHeight)
+    } + ChartHeaderHeight
+    // Saved here, above the loading state, so the choice survives switching ranges.
+    var showCandlesticks by rememberSaveable { mutableStateOf(false) }
+    // A single day has too few points for candlesticks to be useful, so it is always a line.
+    val candlesticksAvailable = range != Range.ONE_DAY
+    val xAxisFormatter = if (range == Range.ONE_DAY) hourAxisFormatter else dateAxisFormatter
+    val formatters = remember(xAxisFormatter, valueAxisFormatter, markerDateFormatter, markerPriceFormatter) {
+        PriceChartFormatters(
+            timeAxis = xAxisFormatter,
+            priceAxis = valueAxisFormatter,
+            markerDate = markerDateFormatter,
+            markerPrice = markerPriceFormatter
+        )
     }
     Column {
         Box(
@@ -488,10 +517,18 @@ private fun GraphItem(
             } else {
                 PriceChartView(
                     dataPoints = dataPoints,
-                    lineColor = lineColor,
-                    xAxisFormatter = if (range == Range.ONE_DAY) hourAxisFormatter else dateAxisFormatter,
-                    yAxisFormatter = valueAxisFormatter,
-                    markerFormatter = markerFormatter,
+                    showCandlesticks = showCandlesticks && candlesticksAvailable,
+                    onShowCandlesticksChange = { checked: Boolean -> showCandlesticks = checked }
+                        .takeIf { candlesticksAvailable },
+                    colors = PriceChartColors(line = lineColor, up = upColor, down = downColor),
+                    formatters = formatters,
+                    strings = PriceChartStrings(
+                        candlestickChart = strings.candlestickChart,
+                        open = strings.candleOpen,
+                        high = strings.candleHigh,
+                        low = strings.candleLow,
+                        close = strings.candleClose
+                    ),
                     modifier = Modifier.fillMaxSize()
                 )
             }

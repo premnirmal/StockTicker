@@ -5,8 +5,8 @@ package com.github.premnirmal.ticker.network.data
  *
  * The chart fetch ([com.github.premnirmal.ticker.model.HistoryProvider]) and its result
  * ([com.github.premnirmal.ticker.model.ChartData]) live in `commonMain`, so [DataPoint] has to be
- * shareable too. The price chart is rendered with the multiplatform Vico library (shared
- * [com.github.premnirmal.ticker.detail.PriceChartView]), which reads the raw values directly. It is
+ * shareable too. The shared price chart ([com.github.premnirmal.ticker.detail.PriceChartView]) draws
+ * the raw values directly, as a line or as candlesticks. It is
  * `expect`/`actual` only so the Android `actual` can stay `Parcelable`/`Serializable` (it is passed
  * through an `Intent`); `commonMain` (and iOS) see a platform-neutral value ordered by its timestamp.
  */

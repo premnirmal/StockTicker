@@ -178,6 +178,11 @@
   <string name="one_year_short">1Y</string>
   <string name="five_years_short">5Y</string>
   <string name="max">∞</string>
+  <string name="candlestick_chart">Candlestick chart</string>
+  <string name="candle_open_short">O</string>
+  <string name="candle_high_short">H</string>
+  <string name="candle_low_short">L</string>
+  <string name="candle_close_short">C</string>
   <string name="error_loading_graph">Error loading graph</string>
   <string name="widgets">Widgets</string>
   <string name="tutorial">Tutorial</string>

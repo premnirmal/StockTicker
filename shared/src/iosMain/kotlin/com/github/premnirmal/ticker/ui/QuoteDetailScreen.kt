@@ -333,9 +333,8 @@ private fun QuoteDetailContent(
         hourAxisFormatter = { value -> formatAxisDate(value, Range.ONE_DAY) },
         dateAxisFormatter = { value -> formatAxisDate(value, Range.ONE_MONTH) },
         valueAxisFormatter = { value -> CompactNumberFormat.format(value) },
-        markerFormatter = { x, y ->
-            "${AppNumberFormat.TWO_DP.format(y.toFloat())}\n${formatMarkerDate(x)}"
-        },
+        markerDateFormatter = ::formatMarkerDate,
+        markerPriceFormatter = { value -> AppNumberFormat.TWO_DP.format(value.toFloat()) },
         card = { cardModifier, onClick, content ->
             AppCard(modifier = cardModifier, onClick = onClick, content = content)
         },
@@ -425,6 +424,11 @@ private val iosQuoteDetailStrings = QuoteDetailStrings(
     rangeOneYear = "1Y",
     rangeFiveYears = "5Y",
     rangeMax = "Max",
+    candlestickChart = "Candlestick chart",
+    candleOpen = "O",
+    candleHigh = "H",
+    candleLow = "L",
+    candleClose = "C",
     positions = "Positions",
     alerts = "Alerts",
     notes = "Notes",

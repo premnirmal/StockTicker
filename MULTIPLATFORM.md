@@ -69,8 +69,11 @@ movement reaches refresh, which also works from the header or an empty watchlist
 Quote detail initially requests 1D history to read `firstTradeDate`, then selects 1M for
 instruments older than 30 days; recent instruments or unknown launch dates retain 1D.
 Refresh preserves manual range selections. Chart date labels put the year on a second line,
-and Vico's measured-width spacing reduces label density as needed for larger text or narrow charts.
+and measured-width spacing reduces label density as needed for larger text or narrow charts.
 Endpoint labels are omitted rather than adding plot padding, so the price line meets the value axis.
+The chart is drawn on a Compose `Canvas` with evenly spaced points (no weekend/overnight gaps). A button
+in its top-right corner turns candlesticks on and off (the 1D chart is always a line and has no button); when candles would be too narrow,
+neighbouring ones are merged, and zooming in splits them again.
 Quote detail uses pull-to-refresh below the title bar instead of a toolbar refresh button,
 including in the adaptive two-pane layout.
 
@@ -354,9 +357,9 @@ Migrated into `commonMain` so far:
   `NotificationsHandler`, and Android file I/O).
 - The **quote-detail price chart** — `PriceChartView` (`ticker.detail`, in `PriceChart.kt`) — moved into
   `commonMain` by swapping the Android-only MPAndroidChart `LineChart` (`AndroidView`) for the
-  multiplatform **Vico** chart (`com.patrykandpatrick.vico:multiplatform`). The date/number axis and
+  multiplatform **Vico** chart, since replaced by plain Compose `Canvas` drawing. The date/number axis and
   marker formatting is hoisted to `:app` via plain functions (`ui/AxisFormatters.kt`) and passed in as
-  `xAxisFormatter`/`yAxisFormatter`/`markerFormatter` parameters.
+  formatter parameters.
 - The **quote-detail ViewModel** — `QuoteDetailViewModel` (`ticker.news`) — moved into `commonMain`
   using the multiplatform `androidx.lifecycle` `ViewModel`. It now depends on the shared
   `IStocksProvider`/`UserPreferences` contracts (rather than the Android `StocksProvider`/
@@ -458,7 +461,7 @@ Migrated into `commonMain` so far:
   (`ticker.navigation`), built on the already-shared `NavigationViewModel`.
 
 Phase 4 (shared Compose UI) is complete: the home/watchlist, trending/news-feed, search, settings,
-widgets and quote-detail screens, their ViewModels, the shared building blocks, the Vico price chart,
+widgets and quote-detail screens, their ViewModels, the shared building blocks, the price chart,
 the Coil-backed news card and the navigation graph all live in `:shared`, with thin `:app` hosts for
 the Android-coupled wiring.
 
@@ -613,7 +616,7 @@ plan and how each phase was delivered.
   definitions were removed. The iOS **quote-detail screen is now real**: the `quoteDetailContent`
   `QuoteDetailScreen` (`shared/src/iosMain`) drives the shared `QuoteDetailViewModel` (resolved from
   the iOS Koin graph: `IStocksProvider`/`NewsProvider`/`HistoryProvider`/`UserPreferences`) and
-  renders the shared multiplatform `PriceChartView` (Vico) historical price chart with a range
+  renders the shared multiplatform `PriceChartView` historical price chart with a range
   selector (1D/2W/1M/3M/1Y/5Y/Max), the same presentation logic the Android app uses; the axis/marker
   date labels are formatted with `NSDateFormatter` and the prices with the shared `AppNumberFormat`.
   The iOS **Trending tab is now real too**: an iOS `TrendingScreen` (`shared/src/iosMain`) drives the

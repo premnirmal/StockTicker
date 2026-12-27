@@ -5,7 +5,9 @@ import com.github.premnirmal.ticker.components.ioDispatcher
 import com.github.premnirmal.ticker.model.FetchException
 import com.github.premnirmal.ticker.model.FetchResult
 import com.github.premnirmal.ticker.network.data.NewsArticle
+import com.github.premnirmal.ticker.network.data.NewsRssFeed
 import com.github.premnirmal.ticker.network.data.Quote
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -52,27 +54,38 @@ class NewsProvider(
             }
         }
 
+    /**
+     * Merges the Yahoo and Google market news. If one feed fails, the other's articles are still
+     * returned; the result is a failure only when both feeds fail.
+     */
     suspend fun fetchMarketNews(useCache: Boolean = false): FetchResult<List<NewsArticle>> =
         withContext(ioDispatcher) {
-            try {
-                if (useCache && cachedBusinessArticles.isNotEmpty()) {
-                    return@withContext FetchResult.success(cachedBusinessArticles)
-                }
-                val marketNewsArticles = yahooNewsApi.getNewsFeed().articleList.orEmpty()
-                val businessNewsArticles = googleNewsApi.getBusinessNews().articleList.orEmpty()
-                val articles: Set<NewsArticle> = HashSet<NewsArticle>().apply {
-                    addAll(marketNewsArticles)
-                    addAll(businessNewsArticles)
-                }
-                val newsArticleList = articles.toList().sorted()
-                cachedBusinessArticles = newsArticleList
-                return@withContext FetchResult.success(newsArticleList)
-            } catch (ex: Exception) {
-                AppLogger.w(ex)
+            if (useCache && cachedBusinessArticles.isNotEmpty()) {
+                return@withContext FetchResult.success(cachedBusinessArticles)
+            }
+            val feeds = listOf(
+                fetchFeed { yahooNewsApi.getNewsFeed() },
+                fetchFeed { googleNewsApi.getBusinessNews() }
+            )
+            if (feeds.all { it.isFailure }) {
                 return@withContext FetchResult.failure<List<NewsArticle>>(
-                    FetchException("Error fetching news", ex)
+                    FetchException("Error fetching news", feeds.first().exceptionOrNull())
                 )
             }
+            val articles = feeds.flatMap { it.getOrDefault(emptyList()) }.toSet().sorted()
+            cachedBusinessArticles = articles
+            FetchResult.success(articles)
+        }
+
+    /** Fetches one news feed, capturing any failure except cancellation, which is rethrown. */
+    private suspend fun fetchFeed(fetch: suspend () -> NewsRssFeed): Result<List<NewsArticle>> =
+        try {
+            Result.success(fetch().articleList.orEmpty())
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (ex: Exception) {
+            AppLogger.w(ex)
+            Result.failure(ex)
         }
 
     suspend fun fetchTrendingStocks(useCache: Boolean = false): FetchResult<List<Quote>> =

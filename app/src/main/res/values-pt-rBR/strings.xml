@@ -141,6 +141,11 @@
   <string name="three_month">3 Meses</string>
   <string name="one_year">1 ano</string>
   <string name="max">Máximo</string>
+  <string name="candlestick_chart">Gráfico de velas</string>
+  <string name="candle_open_short">A</string>
+  <string name="candle_high_short">Máx</string>
+  <string name="candle_low_short">Mín</string>
+  <string name="candle_close_short">F</string>
   <string name="error_loading_graph">Erro ao carregar gráfico</string>
   <string name="widgets">Widgets</string>
   <string name="tutorial">Tutorial</string>

@@ -126,7 +126,6 @@ kotlin {
       implementation(compose.components.resources)
       implementation(libs.coil.compose)
       implementation(libs.reorderable)
-      api(libs.vico.multiplatform)
     }
     androidMain.dependencies {
       implementation(libs.androidx.sqlite.framework)

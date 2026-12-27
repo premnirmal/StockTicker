@@ -152,6 +152,11 @@
   <string name="one_year_short">1Y</string>
   <string name="five_years_short">5Y</string>
   <string name="max">∞</string>
+  <string name="candlestick_chart">Kerzendiagramm</string>
+  <string name="candle_open_short">O</string>
+  <string name="candle_high_short">H</string>
+  <string name="candle_low_short">T</string>
+  <string name="candle_close_short">S</string>
   <string name="error_loading_graph">Fehler beim Laden des Diagramms</string>
   <string name="widgets">Widgets</string>
   <string name="tutorial">Lernprogramm</string>
