@@ -102,12 +102,12 @@ class WidgetData : IWidgetData, KoinComponent {
         tickerList = if (tickerListVars.isNullOrEmpty()) {
             ArrayList()
         } else {
+            // Lists saved by older versions may contain duplicates, which crash the watchlist grid
+            // because it is keyed by symbol.
             ArrayList(
-                listOf(
-                    *tickerListVars.split(",".toRegex())
-                        .dropLastWhile(String::isEmpty)
-                        .toTypedArray()
-                )
+                tickerListVars.split(",".toRegex())
+                    .dropLastWhile(String::isEmpty)
+                    .distinct()
             )
         }
         save()
@@ -410,7 +410,7 @@ class WidgetData : IWidgetData, KoinComponent {
     fun rearrange(tickers: List<String>) {
         synchronized(tickerList) {
             tickerList.clear()
-            tickerList.addAll(tickers)
+            tickerList.addAll(tickers.distinct())
         }
         save()
     }
@@ -427,7 +427,7 @@ class WidgetData : IWidgetData, KoinComponent {
 
     fun addTickers(tickers: List<String>) {
         synchronized(tickerList) {
-            val filtered = tickers.filter { !tickerList.contains(it) }
+            val filtered = tickers.distinct().filter { !tickerList.contains(it) }
             tickerList.addAll(filtered)
             stocksProvider.addStocks(filtered.filter { !stocksProvider.hasTicker(it) })
         }

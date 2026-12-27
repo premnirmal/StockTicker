@@ -90,6 +90,16 @@ class StocksApiTest {
     }
 
     @Test
+    fun getStocksReturnsEachRequestedTickerOnce() = runTest {
+        val engine = MockEngine { respond(quotesJson("AAPL", "MSFT"), HttpStatusCode.OK, jsonHeaders) }
+        val api = stocksApi(engine)
+
+        val result = api.getStocks(listOf("AAPL", "MSFT", "AAPL"))
+
+        assertEquals(listOf("AAPL", "MSFT"), result.data.map { it.symbol })
+    }
+
+    @Test
     fun getStocksReturnsFailureWhenRequestThrows() = runTest {
         val engine = MockEngine { respondError(HttpStatusCode.InternalServerError) }
         val api = stocksApi(engine)

@@ -169,7 +169,7 @@ class StocksApi(
 
     private fun MutableMap<String, Quote>.toOrderedList(tickerList: List<String>): List<Quote> {
         val quotes = ArrayList<Quote>()
-        tickerList.filter { this.containsKey(it) }
+        tickerList.distinct().filter { this.containsKey(it) }
             .mapTo(quotes) { this[it]!! }
         return quotes
     }

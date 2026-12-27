@@ -1,5 +1,6 @@
 package com.github.premnirmal.ticker.portfolio
 
+import com.github.premnirmal.ticker.model.FetchResult
 import com.github.premnirmal.ticker.network.data.Holding
 import com.github.premnirmal.ticker.network.data.Position
 import com.github.premnirmal.ticker.network.data.Quote
@@ -12,6 +13,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AddPositionViewModelTest {
@@ -44,6 +46,33 @@ class AddPositionViewModelTest {
 
         viewModel.loadQuote("AAPL")
 
+        assertEquals("AAPL", viewModel.position.value.symbol)
+        assertTrue(viewModel.position.value.holdings.isEmpty())
+    }
+
+    @Test
+    fun loadQuote_whenNotCached_fetchesQuote() = runTest {
+        val provider = FakeStocksProvider()
+        provider.fetchStockResult = { symbol ->
+            val quote = Quote(symbol = symbol)
+            provider.setQuote(quote)
+            FetchResult.success(quote)
+        }
+        val viewModel = AddPositionViewModel(provider)
+
+        viewModel.loadQuote("AAPL")
+
+        assertEquals("AAPL", viewModel.quote.value?.symbol)
+        assertEquals("AAPL", viewModel.position.value.symbol)
+    }
+
+    @Test
+    fun loadQuote_whenNotCachedAndFetchFails_publishesEmptyPosition() = runTest {
+        val viewModel = AddPositionViewModel(FakeStocksProvider())
+
+        viewModel.loadQuote("AAPL")
+
+        assertNull(viewModel.quote.value)
         assertEquals("AAPL", viewModel.position.value.symbol)
         assertTrue(viewModel.position.value.holdings.isEmpty())
     }

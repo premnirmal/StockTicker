@@ -32,6 +32,12 @@ class AddPositionViewModel constructor(private val stocksProvider: IStocksProvid
     fun loadQuote(symbol: String) {
         viewModelScope.launch {
             loadQuoteInternal(symbol)
+            if (_quote.value == null) {
+                // The quote isn't cached if the process was recreated while viewing a symbol that
+                // isn't in the portfolio, so fetch it. The screen still works if this fails.
+                stocksProvider.fetchStock(symbol)
+                loadQuoteInternal(symbol)
+            }
         }
     }
 
@@ -54,12 +60,8 @@ class AddPositionViewModel constructor(private val stocksProvider: IStocksProvid
     }
 
     private fun loadQuoteInternal(symbol: String) {
-        _quote.value = getQuote(symbol)
+        _quote.value = stocksProvider.getStock(symbol)
         _position.value = getPosition(symbol)
-    }
-
-    private fun getQuote(symbol: String): Quote {
-        return checkNotNull(stocksProvider.getStock(symbol))
     }
 
     private fun getPosition(symbol: String): Position {

@@ -85,6 +85,7 @@ class NotificationsHandler constructor(
                 .sortedByDescending { it.changeInPercent.absoluteValue }
                 .take(4)
             if (topQuotes.isNotEmpty()) {
+                createChannels()
                 notificationFactory.sendSummary(topQuotes)
             }
         }
@@ -155,6 +156,9 @@ class NotificationsHandler constructor(
         if (!notificationManager.areNotificationsEnabled()) return
         if (Random.nextBoolean()) enqueueDailySummaryNotification()
         if (!appPreferences.updateDays().contains(clock.todayLocal().dayOfWeek.value)) return
+        // Permission may have been granted after initialize(), in which case the channel group that
+        // the alert channels belong to doesn't exist yet. Creating it again is a no-op.
+        createChannels()
 
         val portfolio: List<Quote> = stocksProvider.portfolio.value
         for (quote in portfolio) {
