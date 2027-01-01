@@ -39,15 +39,17 @@ interface QuoteDao {
     }
 
     @Transaction
-    suspend fun deleteQuoteAndHoldings(symbol: String) {
+    suspend fun deleteQuoteAndRelatedData(symbol: String) {
         deleteQuoteById(symbol)
         deleteHoldingsByQuoteId(symbol)
+        deletePropertiesByQuoteId(symbol)
     }
 
     @Transaction
-    suspend fun deleteQuotesAndHoldings(symbols: List<String>) {
+    suspend fun deleteQuotesAndRelatedData(symbols: List<String>) {
         deleteByQuotesId(symbols)
         deleteHoldingsByQuoteIds(symbols)
+        deletePropertiesByQuoteIds(symbols)
     }
 
     @Query("DELETE FROM QuoteRow WHERE symbol = :symbol")
@@ -97,6 +99,9 @@ interface QuoteDao {
 
     @Query("DELETE FROM PropertiesRow WHERE properties_quote_symbol = :symbol")
     suspend fun deletePropertiesByQuoteId(symbol: String)
+
+    @Query("DELETE FROM PropertiesRow WHERE properties_quote_symbol IN (:symbols)")
+    suspend fun deletePropertiesByQuoteIds(symbols: List<String>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFetchLog(log: FetchLogRow): Long

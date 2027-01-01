@@ -93,11 +93,11 @@ class StocksStorage(
     }
 
     override suspend fun removeQuoteBySymbol(symbol: String) {
-        quoteDao.deleteQuoteAndHoldings(symbol)
+        quoteDao.deleteQuoteAndRelatedData(symbol)
     }
 
     override suspend fun removeQuotesBySymbol(tickers: List<String>) {
-        quoteDao.deleteQuotesAndHoldings(tickers)
+        quoteDao.deleteQuotesAndRelatedData(tickers)
     }
 
     override suspend fun addHolding(holding: Holding): Long {
