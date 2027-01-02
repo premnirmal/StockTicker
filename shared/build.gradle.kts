@@ -136,6 +136,9 @@ kotlin {
       implementation(libs.androidx.sqlite.bundled)
       implementation(libs.ktor.client.darwin)
       implementation(libs.kotlinx.datetime)
+      // Not used directly. DataStore pulls in 1.6.3, which loops forever on a preferences file
+      // containing a zero tag instead of reporting it as corrupt.
+      implementation(libs.kotlinx.serialization.protobuf)
       implementation(libs.coil.network.ktor3)
     }
     commonTest.dependencies {
