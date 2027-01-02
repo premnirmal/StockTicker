@@ -112,6 +112,35 @@ class StocksStorageTest : BaseUnitTest() {
         }
     }
 
+    @Test fun testRemovedQuoteDoesNotKeepPropertiesWhenAddedAgain() {
+        runBlocking {
+            storage.saveQuotes(listOf(Quote(symbol = "AAPL"), Quote(symbol = "MSFT")))
+            storage.saveQuoteProperties(Properties("AAPL", notes = "buy more", alertAbove = 200f))
+            storage.saveQuoteProperties(Properties("MSFT", notes = "hold"))
+
+            storage.removeQuoteBySymbol("AAPL")
+            storage.saveQuote(Quote(symbol = "AAPL"))
+
+            assertNull(storage.readQuote("AAPL")?.properties)
+            assertEquals("hold", storage.readQuote("MSFT")?.properties?.notes)
+        }
+    }
+
+    @Test fun testRemovedQuotesDoNotKeepPropertiesWhenAddedAgain() {
+        runBlocking {
+            val symbols = listOf("AAPL", "GOOG", "MSFT")
+            storage.saveQuotes(symbols.map { Quote(symbol = it) })
+            symbols.forEach { storage.saveQuoteProperties(Properties(it, notes = "note")) }
+
+            storage.removeQuotesBySymbol(listOf("AAPL", "GOOG"))
+            storage.saveQuotes(listOf(Quote(symbol = "AAPL"), Quote(symbol = "GOOG")))
+
+            assertNull(storage.readQuote("AAPL")?.properties)
+            assertNull(storage.readQuote("GOOG")?.properties)
+            assertEquals("note", storage.readQuote("MSFT")?.properties?.notes)
+        }
+    }
+
     @Test fun testAddAndRemoveHolding() {
         runBlocking {
             storage.saveQuote(Quote(symbol = "AAPL"))

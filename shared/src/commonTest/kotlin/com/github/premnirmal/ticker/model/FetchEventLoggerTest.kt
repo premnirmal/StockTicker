@@ -81,5 +81,6 @@ class FetchEventLoggerTest {
         override suspend fun deleteHolding(holding: HoldingRow) = Unit
         override suspend fun insertProperties(quote: PropertiesRow) = Unit
         override suspend fun deletePropertiesByQuoteId(symbol: String) = Unit
+        override suspend fun deletePropertiesByQuoteIds(symbols: List<String>) = Unit
     }
 }
