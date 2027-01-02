@@ -1,15 +1,22 @@
 package com.github.premnirmal.ticker.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import android.util.SizeF
 import android.widget.RemoteViews
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -26,6 +33,7 @@ import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.LocalAppWidgetOptions
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -129,8 +137,7 @@ fun GlanceWidget(
     quotes: List<Quote>,
 ) {
     val context = LocalContext.current
-    val size = LocalSize.current
-    val width = size.width.value.toInt()
+    val width = widthForColumns(LocalSize.current, LocalAppWidgetOptions.current).value.toInt()
     val columns = when {
         widgetData.sizePref > 0 -> widgetData.sizePref
         // 0 means auto, where we calculate column count based on the width below
@@ -171,6 +178,37 @@ fun GlanceWidget(
             }
         }
     }
+}
+
+/**
+ * The width to base the automatic column count on for the layout being composed at [size].
+ *
+ * From Android 12 the launcher is given one layout per reported size. When the widget's real space
+ * is slightly smaller than all of them, the one with the smallest area is shown. For a short widget
+ * that is the wide landscape layout, even in portrait, so that layout has to fit the narrowest width.
+ */
+private fun widthForColumns(size: DpSize, options: Bundle): Dp {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return size.width
+    val sizes = reportedSizes(options)
+    val isFallback = sizes.all { size.width.value * size.height.value <= it.width * it.height }
+    val narrowest = sizes.minOfOrNull { it.width } ?: return size.width
+    return if (isFallback) min(size.width, narrowest.dp) else size.width
+}
+
+@Suppress("DEPRECATION")
+private fun reportedSizes(options: Bundle): List<SizeF> {
+    val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+    if (!sizes.isNullOrEmpty()) return sizes
+    // Older launchers only report the range: portrait is min width x max height, landscape the opposite.
+    val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+    val maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
+    val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+    val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+    if (minWidth == 0 || maxWidth == 0 || minHeight == 0 || maxHeight == 0) return emptyList()
+    return listOf(
+        SizeF(minWidth.toFloat(), maxHeight.toFloat()),
+        SizeF(maxWidth.toFloat(), minHeight.toFloat())
+    )
 }
 
 @Composable
